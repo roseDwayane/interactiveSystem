@@ -1,0 +1,537 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Humanoid Particle Shader</title>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: full-bleed WebGL stage, HUD readout top-right, compact console bottom-left. Single dark look by design. */
+  :root {
+    --void: #01040c;
+    --panel: rgba(4, 10, 22, 0.80);
+    --line: rgba(60, 170, 255, 0.25);
+    --ink: #d6ecff;
+    --dim: #5f7ea6;
+    --cyan: #27d4ff;
+    --ember: #ff8a3d;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body { background: var(--void); color: var(--ink); font-family: var(--sans); overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+
+  #hud {
+    position: fixed;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    font: 500 11px/1.6 var(--mono);
+    letter-spacing: 0.16em;
+    color: var(--cyan);
+    text-align: right;
+    pointer-events: none;
+    text-shadow: 0 0 10px rgba(39, 212, 255, 0.7);
+  }
+  #hud .sub { color: var(--dim); text-shadow: none; }
+
+  #panel {
+    position: fixed;
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    width: min(280px, calc(100vw - 32px));
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 12px 14px;
+  }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .head h1 { margin: 0; font: 500 12px/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+  .ghost { background: none; border: 1px solid var(--line); color: var(--dim); font: 11px var(--mono); padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+  #body { display: flex; flex-direction: column; gap: 9px; }
+  #toggle {
+    font: 500 13px var(--sans); color: var(--void); background: var(--cyan);
+    border: 0; border-radius: 4px; padding: 9px 12px; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #toggle kbd { font: 10px var(--mono); opacity: 0.7; }
+  #toggle:hover { filter: brightness(1.12); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+  .ctl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; }
+  .ctl output { font: 11px var(--mono); color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .ctl input { grid-column: 1 / -1; width: 100%; accent-color: var(--cyan); margin: 0; }
+  .ctl .en { font: 10px var(--mono); color: var(--dim); letter-spacing: 0.06em; margin-left: 4px; }
+  .note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--dim); }
+  #count { font: 10px var(--mono); color: var(--dim); letter-spacing: 0.08em; }
+  #err { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font: 14px var(--sans); }
+</style>
+
+<canvas id="stage" aria-label="粒子人頭動畫"></canvas>
+<div id="hud">
+  <div id="status">STATUS: BOOTING</div>
+  <div class="sub">APEX · HUMANOID VIEW</div>
+</div>
+
+<aside id="panel">
+  <div class="head">
+    <h1>Particle Shader</h1>
+    <button class="ghost" id="collapse" aria-expanded="true" aria-controls="body">收合</button>
+  </div>
+  <div id="body">
+    <button id="toggle">展開人形 <kbd>SPACE</kbd></button>
+    <label class="ctl">等高線數量<span class="en">LINES</span><output id="o-lines">120</output>
+      <input id="lines" type="range" min="1" max="4" step="1" value="1"></label>
+    <label class="ctl">臉部核心光<span class="en">CORE</span><output id="o-core">1.00</output>
+      <input id="core" type="range" min="0" max="1.6" step="0.05" value="1"></label>
+    <label class="ctl">金色神經<span class="en">NERVES</span><output id="o-nerve">1.00</output>
+      <input id="nerve" type="range" min="0" max="1.6" step="0.05" value="1"></label>
+    <label class="ctl">背景地形<span class="en">TERRAIN</span><output id="o-terrain">1.00</output>
+      <input id="terrain" type="range" min="0" max="1.5" step="0.05" value="1"></label>
+    <label class="ctl">光暈<span class="en">BLOOM</span><output id="o-bloom">0.75</output>
+      <input id="bloom" type="range" min="0" max="2" step="0.05" value="0.75"></label>
+    <p class="note">人形：Mixamo 角色 Ch36 網格切片，臉部已抹平。地形：瑞士馬特洪峰一帶的真實高程資料。移動滑鼠會轉動人頭。</p>
+    <div id="count">— PARTICLES</div>
+  </div>
+</aside>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* ==================================================================
+   1. 載入半身像粒子（由 Mixamo X Bot 的 glTF 網格用 120 層平面切出的等高線點）
+   bust.bin 格式：u32 count | i16 pos×3 (÷4000) | i8 nrm×3 (÷127) | u8 kind | u8 line | u8 arc (÷60)
+   ================================================================== */
+function gauss() { return Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(2 * Math.PI * Math.random()); }
+
+// 資料檔以 base64 文字發布（artifact 只服務文字類型），這裡解回二進位
+async function fetchBinary(url) {
+  const txt = (await (await fetch(url)).text()).replace(/\s+/g, '');
+  const bin = atob(txt), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
+async function loadBust() {
+  const buf = await fetchBinary('data/bust.b64.txt');
+  const n = new DataView(buf).getUint32(0, true);
+  let off = 4;
+  const posQ = new Int16Array(buf, off, n * 3); off += n * 6;
+  const nrmQ = new Int8Array(buf, off, n * 3); off += n * 3;
+  const kind = new Uint8Array(buf, off, n); off += n;
+  const line = new Uint8Array(buf, off, n); off += n;
+  const arcQ = new Uint8Array(buf, off, n); off += n;
+  const mh = new Uint32Array(buf.slice(off, off + 8)), nv = mh[0], nf = mh[1]; off += 8;
+  const mvQ = new Int16Array(buf.slice(off, off + nv * 6)); off += nv * 6;
+  const mfQ = new Uint32Array(buf.slice(off, off + nf * 12));
+  const MV = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) MV[i] = mvQ[i] / 4000;
+  const occ = new THREE.BufferGeometry();
+  occ.setAttribute('position', new THREE.BufferAttribute(MV, 3));
+  occ.setIndex(new THREE.BufferAttribute(mfQ, 1));
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), K = new Float32Array(n), L = new Float32Array(n), A = new Float32Array(n);
+  for (let i = 0; i < n * 3; i++) { P[i] = posQ[i] / 4000; N[i] = nrmQ[i] / 127; }
+  for (let i = 0; i < n; i++) { K[i] = kind[i]; L[i] = line[i]; A[i] = arcQ[i] / 60; }
+
+  const orb = new Float32Array(n * 3), cloud = new Float32Array(n * 3), rnd = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    if (Math.random() < 0.6) {
+      const s = 0.05; orb[i * 3] = gauss() * s; orb[i * 3 + 1] = gauss() * s; orb[i * 3 + 2] = gauss() * s;
+    } else {
+      const t = Math.pow(Math.random(), 0.7), ang = t * 3.6, rad = 0.12 + t * 0.9, sp = 0.015 + t * 0.07;
+      orb[i * 3] = Math.cos(ang) * rad + gauss() * sp; orb[i * 3 + 1] = t * 0.4 + gauss() * sp; orb[i * 3 + 2] = Math.sin(ang) * rad + gauss() * sp;
+    }
+    const t = Math.random(), ang = t * 5.5 + (Math.random() < 0.5 ? 0 : Math.PI), rad = 0.25 + t * 1.15;
+    const spread = 0.08 + t * 0.22;
+    cloud[i * 3] = Math.cos(ang) * rad + gauss() * spread;
+    cloud[i * 3 + 1] = 0.3 + Math.sin(ang) * rad * 0.85 + gauss() * spread * 1.2;
+    cloud[i * 3 + 2] = Math.sin(ang) * rad * 0.5 + gauss() * spread;
+    rnd[i * 4] = Math.random(); rnd[i * 4 + 1] = Math.random(); rnd[i * 4 + 2] = Math.random(); rnd[i * 4 + 3] = Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('aNrm', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('aKind', new THREE.BufferAttribute(K, 1));
+  g.setAttribute('aLine', new THREE.BufferAttribute(L, 1));
+  g.setAttribute('aArc', new THREE.BufferAttribute(A, 1));
+  g.setAttribute('aOrb', new THREE.BufferAttribute(orb, 3));
+  g.setAttribute('aCloud', new THREE.BufferAttribute(cloud, 3));
+  g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
+  return { g, occ };
+}
+
+/* ==================================================================
+   4. 人頭著色器
+   ================================================================== */
+const NOISE = /* glsl */`
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857; vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z); vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}`;
+
+const headVert = /* glsl */`
+uniform float uTime, uT, uPR, uCore, uNerve, uLineStep;
+uniform vec3 uOrbC;
+attribute vec3 aOrb, aCloud, aNrm;
+attribute vec4 aRnd;
+attribute float aKind, aArc, aLine;
+varying vec3 vColor;
+varying float vAlpha;
+${NOISE}
+mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }
+float ss(float t){ t=clamp(t,0.0,1.0); return t*t*t*(t*(t*6.0-15.0)+10.0); }
+
+void main(){
+  /* ---- 時間軸（秒）：0→1.1 光球炸成塵埃雲；1.1→1.9 雲在旋轉；1.9→4.4 由頭頂往下組裝 ---- */
+  float e1 = ss((uT - aRnd.x*0.4) / 0.9);
+  float delay2 = aRnd.y*0.45 + (1.10 - position.y)/2.46 * 0.9;
+  float e2 = ss((uT - 1.9 - delay2) / 1.3);
+
+  /* ---- 光球 ---- */
+  vec3 o = aOrb; float rl = length(o);
+  o.xz = rot(uTime*(0.9/(0.25+rl))*(0.7+0.6*aRnd.y)) * o.xz;
+  o.yz = rot(0.5) * o.yz; o.xy = rot(-0.3) * o.xy;
+  float isCore = 1.0 - step(0.12, rl);
+  vec3 orbP = uOrbC + o*(1.0 + 0.06*sin(uTime*2.5)*isCore);
+
+  /* ---- 塵埃雲：整團慢轉 + 噪聲漂移 ---- */
+  vec3 c = aCloud;
+  c.xz = rot(uTime*0.35 + e1*1.2) * c.xz;
+  c.xy = rot(0.3) * c.xy;
+  vec3 q = c*1.6 + vec3(0.0, uTime*0.4, 0.0);
+  c += vec3(snoise(q), snoise(q+vec3(31.4,7.1,0.0)), snoise(q+vec3(0.0,17.7,5.3))) * 0.12;
+
+  /* ---- 人頭（髮絲粒子沿法線往上飄散後淡出）---- */
+  vec3 h = position; float life = 1.0;
+  if (aKind > 1.5 && aKind < 2.5) {
+    float f = fract(uTime*(0.06+0.09*aRnd.z) + aRnd.w);
+    h += aNrm*(0.005 + f*0.14*(0.4+aRnd.y)) + vec3(0.0, f*0.12, 0.0);
+    life = sin(3.14159*f);
+  }
+
+  /* ---- 三段內插；進入人頭前最後一小段加一點旋渦 ---- */
+  vec3 p = mix(orbP, c, e1);
+  float spin = sin(3.14159*e2) * (1.0-e2);
+  vec3 hh = h; hh.xz = rot(spin*1.4*(0.5+aRnd.z)) * hh.xz;
+  p = mix(p, hh, e2);
+
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+
+  /* ---- 人頭著色：Fresnel 輪廓光、背面幾乎不畫、臉部橘色核心、金色神經 ---- */
+  vec3 nV = normalize(normalMatrix * aNrm);
+  float facing = dot(nV, normalize(-mv.xyz));
+  float rim = pow(1.0 - abs(facing), 1.3);
+  float front = smoothstep(-0.05, 0.25, facing);
+  float fadeBottom = smoothstep(-1.36, -0.95, position.y);
+
+  vec3 deep   = vec3(0.00, 0.42, 1.00);
+  vec3 cyan   = vec3(0.35, 0.95, 1.00);
+  vec3 orange = vec3(1.00, 0.40, 0.04);
+  vec3 yellow = vec3(1.00, 0.85, 0.35);
+  vec3 gold   = vec3(1.00, 0.70, 0.22);
+
+  vec3 col = mix(deep, cyan, rim*rim);
+  float fx = position.x/0.22, fy = (position.y-0.42)/0.20;
+  float core = exp(-(fx*fx+fy*fy)*0.9) * smoothstep(0.1, 0.5, aNrm.z) * uCore * (0.88+0.12*sin(uTime*1.3));
+  // 心臟核心：藍白色、恆定（不做心跳）
+  float hx = position.x/0.17, hy = (position.y+0.68)/0.15;
+  float heart = 0.85 * exp(-(hx*hx+hy*hy)*0.9) * smoothstep(0.1, 0.5, aNrm.z) * uCore;
+  col = mix(col, orange, clamp(core*1.6, 0.0, 1.0));
+  col = mix(col, yellow, clamp(core*1.6-1.15, 0.0, 1.0)*0.7);
+  col = mix(col, vec3(0.45, 0.80, 1.0), clamp(heart*1.6, 0.0, 1.0));
+  col = mix(col, vec3(0.92, 0.98, 1.0), clamp(heart*1.6-0.95, 0.0, 1.0)*0.6);
+  core = max(core, heart);
+
+  float headA;
+  float lineOn = step(mod(aLine + 0.5, uLineStep), 0.9);
+  if (aKind < 0.5)      headA = (0.24 + 0.9*rim*rim + 0.7*core) * front * fadeBottom * (0.85+0.15*aRnd.w) * lineOn;
+  else if (aKind < 1.5) headA = (0.05 + 0.25*rim + 0.42*core) * front * fadeBottom;
+  else if (aKind < 2.5) headA = 0.35 * life * (0.4+0.6*rim);
+  else {
+    float pulse = 0.45 + 0.55*pow(0.5+0.5*sin(aArc*9.0 - uTime*3.0 + aRnd.x*0.4), 3.0);
+    col = mix(gold, vec3(1.0,0.92,0.6), pulse*0.6);
+    headA = (0.3 + 0.45*pulse) * uNerve * front;
+  }
+
+  /* ---- 光球與塵埃雲的顏色 / 透明度 ---- */
+  vec3 orbCol = mix(vec3(0.35, 0.80, 1.0), vec3(0.1, 0.4, 1.0), smoothstep(0.0, 0.5, rl));
+  float orbA = mix(0.10*(1.0-smoothstep(0.25, 1.1, rl)), 0.010, isCore);
+
+  float isGold = step(aRnd.z, 0.3);
+  vec3 cloudCol = mix(vec3(0.2, 0.75, 1.0), vec3(1.0, 0.72, 0.3), isGold);
+  float twinkle = 0.5 + 0.5*sin(uTime*7.0 + aRnd.w*40.0);
+  float cloudA = step(aRnd.w, 0.14) * (0.45 + 0.55*twinkle);
+  float arc = smoothstep(0.85, 1.0, aRnd.x) * (1.0-isGold);
+  cloudA += arc * 0.5;
+
+  vColor = mix(mix(orbCol, cloudCol, e1), col, e2);
+  vAlpha = mix(mix(orbA, cloudA, e1), headA, e2);
+
+  float sz = mix(mix(1.3, 1.5, isCore), 2.1, e1);
+  float headSz = aKind < 0.5 ? 1.15 : (aKind < 1.5 ? 1.2 + 1.4*core : (aKind < 2.5 ? 1.7 : 1.2));
+  sz = mix(sz, headSz, e2);
+  gl_PointSize = sz * uPR * (3.0 / -mv.z);
+}`;
+
+const pointFrag = /* glsl */`
+varying vec3 vColor; varying float vAlpha;
+void main(){
+  float d = length(gl_PointCoord - 0.5);
+  if (d > 0.5) discard;
+  gl_FragColor = vec4(vColor, smoothstep(0.5, 0.05, d) * vAlpha);
+}`;
+
+/* ==================================================================
+   5. 背景山脈：真實 DEM（瑞士 Zermatt / 馬特洪峰一帶，AWS Terrarium 高程圖）
+   dem.bin 格式：u16 cols, u16 rows, 然後 rows×cols 個 u16 高程（公尺）
+   每一列 (固定 z) 沿 x 做雙線性內插成一條粒子線；山稜 = 比鄰居高的點 → 金色
+   ================================================================== */
+async function loadTerrain() {
+  const buf = await fetchBinary('data/dem.b64.txt');
+  const hd = new Uint16Array(buf, 0, 2), cols = hd[0], rows = hd[1];
+  const H = new Uint16Array(buf, 4, cols * rows);
+  let hmin = 1e9, hmax = -1e9;
+  for (let i = 0; i < H.length; i++) { if (H[i] < hmin) hmin = H[i]; if (H[i] > hmax) hmax = H[i]; }
+  const hv = (c, r) => (H[Math.min(rows - 1, Math.max(0, r)) * cols + Math.min(cols - 1, Math.max(0, c))] - hmin) / (hmax - hmin);
+  // 山稜：比四個鄰居的平均高多少
+  const ridge = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const h = hv(c, r), nb = (hv(c - 2, r) + hv(c + 2, r) + hv(c, r - 2) + hv(c, r + 2)) / 4;
+    ridge[r * cols + c] = Math.max(0, (h - nb) * 18);
+  }
+  const XW = 18, Z0 = -2.2, ZD = 8.5, YB = -1.95, YS = 2.7, SAMP = 1600;
+  const P = [], G = [], R = [];
+  for (let r = 0; r < rows; r += 2) {
+    const z = Z0 - ZD * r / (rows - 1);
+    for (let i = 0; i < SAMP; i++) {
+      const fc = i / (SAMP - 1) * (cols - 1), c0 = Math.floor(fc), t = fc - c0;
+      const h = hv(c0, r) * (1 - t) + hv(c0 + 1, r) * t;
+      const rg = ridge[r * cols + c0] * (1 - t) + ridge[r * cols + Math.min(cols - 1, c0 + 1)] * t;
+      const x = -XW / 2 + XW * i / (SAMP - 1);
+      P.push(x, YB + h * YS, z);
+      G.push(Math.min(1, rg * 1.4) * (h > 0.25 ? 1 : 0));
+      R.push(Math.random(), Math.random());
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('aGold', new THREE.Float32BufferAttribute(G, 1));
+  g.setAttribute('aRnd', new THREE.Float32BufferAttribute(R, 2));
+  return g;
+}
+const terrainVert = /* glsl */`
+uniform float uTime, uReveal, uPR, uTerrain;
+attribute float aGold; attribute vec2 aRnd;
+varying vec3 vColor; varying float vAlpha;
+void main(){
+  vec3 p = position;
+  p.y -= (1.0-uReveal)*1.2;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float depthFade = smoothstep(-12.0, -4.0, position.z);
+  float flow = 0.35 + 0.65*pow(0.5+0.5*sin(position.x*2.2 - uTime*1.8 + aRnd.x*2.0), 2.0);
+  float node = step(0.975, aRnd.y) * aGold;
+  vec3 blue = vec3(0.02, 0.45, 1.0);
+  vec3 gold = vec3(1.0, 0.72, 0.25);
+  vColor = mix(blue, gold, aGold*flow);
+  vColor = mix(vColor, vec3(1.0,0.95,0.7), node);
+  float a = (0.5 + 0.6*smoothstep(-1.4, 0.6, position.y)) * (1.0-aGold*0.5) + aGold*flow*0.9 + node*0.9;
+  vAlpha = a * depthFade * uReveal * uTerrain;
+  gl_PointSize = (3.8 + 2.2*aGold*flow + 5.0*node) * uPR * (3.0 / -mv.z);
+}`;
+
+/* ==================================================================
+   6. 光球殼（頭成形後出現的那圈藍光）：球面粒子，只有 Fresnel 邊緣亮
+   ================================================================== */
+function buildHalo() {
+  const n = 40000, P = new Float32Array(n * 3), R = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const rr = Math.sqrt(Math.random()), ph = Math.random() * Math.PI * 2;
+    P[i * 3] = rr * Math.cos(ph); P[i * 3 + 1] = rr * Math.sin(ph); P[i * 3 + 2] = 0; R[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('aRnd', new THREE.BufferAttribute(R, 1));
+  return g;
+}
+const haloVert = /* glsl */`
+uniform float uTime, uHalo, uPR;
+attribute float aRnd;
+varying vec3 vColor; varying float vAlpha;
+void main(){
+  vec3 n = position;
+  float ca = cos(uTime*0.1), sa = sin(uTime*0.1);
+  n.xy = mat2(ca,-sa,sa,ca) * n.xy;
+  float rr = length(n.xy);
+  vec3 p = vec3(0.0, 0.40, -0.75) + n * 1.5;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float rim = pow(smoothstep(0.86, 1.0, rr), 1.5) * (1.0 - smoothstep(0.995, 1.0, rr));
+  vColor = mix(vec3(0.0, 0.2, 0.7), vec3(0.3, 0.9, 1.0), rim);
+  vAlpha = (0.012 + 0.4*rim) * uHalo * (0.8 + 0.2*aRnd);
+  gl_PointSize = (1.2 + 1.2*rim) * uPR * (3.0 / -mv.z);
+}`;
+
+/* ==================================================================
+   7. 場景
+   ================================================================== */
+const $ = (id) => document.getElementById(id);
+const canvas = $('stage');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (err) {
+  document.body.insertAdjacentHTML('beforeend', '<div id="err">這個瀏覽器無法啟用 WebGL，請改用桌面版 Chrome、Edge 或 Safari 開啟。</div>');
+  throw err;
+}
+const PR = Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(PR);
+renderer.setClearColor(0x000000, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
+const group = new THREE.Group();
+scene.add(group);
+
+const shared = { uTime: { value: 0 }, uPR: { value: PR } };
+const headU = { ...shared, uT: { value: 0 }, uCore: { value: 1 }, uNerve: { value: 1 }, uLineStep: { value: 1 }, uOrbC: { value: new THREE.Vector3(0, -0.15, 0.3) } };
+const terrU = { ...shared, uReveal: { value: 0 }, uTerrain: { value: 1 } };
+const haloU = { ...shared, uHalo: { value: 0 } };
+const mat = (u, v) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: v, fragmentShader: pointFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+const headMat = mat(headU, headVert), terrMat = mat(terrU, terrainVert), haloMat = mat(haloU, haloVert);
+headMat.depthTest = false;
+const occMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+const occluder = new THREE.Mesh(new THREE.BufferGeometry(), occMat); occluder.renderOrder = 0; occluder.visible = false; group.add(occluder);
+
+const terrain = new THREE.Points(new THREE.BufferGeometry(), terrMat); terrain.frustumCulled = false; terrain.renderOrder = 1; scene.add(terrain);
+const halo = new THREE.Points(buildHalo(), haloMat); halo.frustumCulled = false; halo.renderOrder = 1; group.add(halo);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.75, 0.3, 0.18);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  camera.aspect = w / h;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(17));
+  const dist = Math.max(4.4, 1.0 / (tanH * camera.aspect));
+  camera.position.set(0, 0.05, dist);
+  camera.lookAt(0, 0.05, 0);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+const points = new THREE.Points(new THREE.BufferGeometry(), headMat); points.frustumCulled = false; points.renderOrder = 2; group.add(points);
+let ready = false;
+(async () => {
+  const t0 = performance.now();
+  const [{ g: bg, occ }, tg] = await Promise.all([loadBust(), loadTerrain()]);
+  points.geometry = bg; occluder.geometry = occ; terrain.geometry = tg;
+  const total = bg.getAttribute('aKind').count + tg.getAttribute('position').count + halo.geometry.getAttribute('position').count;
+  $('count').textContent = total.toLocaleString('en-US') + ' PARTICLES';
+  console.log('load ms', Math.round(performance.now() - t0));
+  ready = true;
+  setTimeout(() => setTarget(1), 1200);
+})().catch((err) => { $('status').textContent = 'STATUS: LOAD FAILED'; console.error(err); });
+
+/* ==================================================================
+   8. 互動與時間軸
+   ================================================================== */
+const T_END = 4.4;           // 人頭完成的秒數
+let target = 0, morphT = 0;
+const toggleBtn = $('toggle');
+function setTarget(v) { target = v; toggleBtn.firstChild.nodeValue = v ? '收回光球 ' : '展開人形 '; }
+toggleBtn.addEventListener('click', () => setTarget(target ? 0 : 1));
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); setTarget(target ? 0 : 1); }
+});
+
+const bind = (id, fn, fmt = (v) => v.toFixed(2)) => {
+  const el = $(id), out = $('o-' + id);
+  el.addEventListener('input', () => { const v = parseFloat(el.value); out.textContent = fmt(v); fn(v); });
+};
+bind('core', (v) => headU.uCore.value = v);
+bind('nerve', (v) => headU.uNerve.value = v);
+bind('terrain', (v) => terrU.uTerrain.value = v);
+bind('bloom', (v) => bloom.strength = v);
+bind('lines', (v) => headU.uLineStep.value = v, (v) => String(120 / v));
+
+$('collapse').addEventListener('click', (e) => {
+  const body = $('body'); body.hidden = !body.hidden;
+  e.currentTarget.textContent = body.hidden ? '展開' : '收合';
+  e.currentTarget.setAttribute('aria-expanded', String(!body.hidden));
+});
+
+let mx = 0, my = 0;
+window.addEventListener('pointermove', (e) => { mx = e.clientX / window.innerWidth * 2 - 1; my = e.clientY / window.innerHeight * 2 - 1; });
+
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const timeScale = reduced ? 0.35 : 1;
+const status = $('status');
+let last = performance.now(), time = 0, lastStatus = '';
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  time += dt * timeScale;
+  shared.uTime.value = time;
+
+  morphT = target ? Math.min(T_END + 2.5, morphT + dt) : Math.max(0, morphT - dt * 1.6);
+  headU.uT.value = Math.min(morphT, T_END);
+  haloU.uHalo.value = sm(T_END - 0.4, T_END + 0.6, morphT) * (0.45 + 0.55 * sm(T_END + 2.2, T_END + 0.6, morphT));
+  terrU.uReveal.value = sm(T_END + 0.3, T_END + 2.0, morphT);
+  occluder.visible = morphT > T_END - 0.2;
+
+  let s = 'STANDBY';
+  if (target && morphT < T_END) s = morphT < 1.9 ? 'DISPERSING' : 'ASSEMBLING...';
+  else if (target) s = 'HUMANOID';
+  else if (morphT > 0) s = 'DISSOLVING';
+  if (s !== lastStatus) { status.textContent = 'STATUS: ' + s; lastStatus = s; }
+
+  const idle = Math.sin(time * 0.4) * 0.05;
+  group.rotation.y += (mx * 0.4 + idle - group.rotation.y) * 0.05;
+  group.rotation.x += (my * 0.12 - group.rotation.x) * 0.05;
+  terrain.rotation.y = group.rotation.y * 0.3;
+
+  composer.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+
+</body></html>

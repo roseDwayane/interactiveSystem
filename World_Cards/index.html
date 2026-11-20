@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NEXUS · World Cards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+  /* 三層：#gl（WebGL：地板、星塵、光柱、泛光） → #css（CSS3D：卡片） → #hud（固定 2D 資訊） */
+  :root {
+    --void: #02050d;
+    --ink: #d6ecff;
+    --dim: #6a86ad;
+    --cyan: #5fc9ff;
+    --line: rgba(120, 190, 255, 0.28);
+    --ember: #ffa14a;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --grot: "Space Grotesk", -apple-system, "PingFang TC", sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--void); color: var(--ink); font-family: var(--mono); overflow: hidden; }
+  #gl, #css { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #css { pointer-events: none; }
+  #css > div { pointer-events: none; }
+
+  /* ---------- 卡片（在 CSS3D 空間裡，尺寸以 px 寫，再由 three 縮放） ---------- */
+  .card {
+    position: absolute; /* CSS3DRenderer 需要 */
+    width: 320px; height: 470px;
+    box-sizing: border-box;
+    padding: 26px 26px 22px;
+    display: flex; flex-direction: column;
+    background:
+      linear-gradient(180deg, rgba(14, 26, 52, 0.55), rgba(6, 12, 28, 0.62)),
+      radial-gradient(120% 60% at 50% 0%, rgba(80, 150, 255, 0.14), transparent 60%);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.03),
+      inset 0 30px 60px -40px rgba(120, 200, 255, 0.35),
+      0 30px 60px -30px rgba(0, 0, 0, 0.8);
+    /* 不用 backdrop-filter：它在 CSS3D 的 matrix3d 下會把整張卡片糊掉，玻璃感改用半透明漸層 */
+    color: var(--ink);
+    pointer-events: auto;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: border-color 0.4s, box-shadow 0.4s;
+  }
+  .card .lbl { font: 500 9px/1 var(--mono); letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; }
+  .card-top { display: flex; justify-content: space-between; align-items: center; font: 500 10px/1 var(--mono); letter-spacing: 0.2em; }
+  .card-top .id { color: var(--ink); }
+  .card-top .status { color: var(--cyan); display: flex; align-items: center; gap: 7px; }
+  .card-top .status i { width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .phase {
+    align-self: flex-end; margin-top: 12px;
+    font: 500 9px/1 var(--mono); letter-spacing: 0.2em; color: var(--dim);
+    border: 1px solid rgba(120, 190, 255, 0.3); border-radius: 3px; padding: 4px 7px;
+  }
+  .icon { width: 56px; height: 56px; margin: 18px auto 10px; color: #b9a6ff; filter: drop-shadow(0 0 10px rgba(170, 140, 255, 0.6)); }
+  .icon svg { width: 100%; height: 100%; }
+  .card h2 {
+    margin: 0; text-align: center;
+    font: 700 30px/1.05 var(--grot); letter-spacing: 0.02em; color: #eef6ff;
+    text-shadow: 0 0 18px rgba(140, 200, 255, 0.45);
+  }
+  .summary { margin: 10px 0 0; text-align: center; font: 500 11.5px/1.45 var(--grot); color: #aac4ea; min-height: 34px; }
+  .tele { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+  .spark { width: 100%; height: 48px; display: block; }
+  .spark .area { fill: rgba(120, 190, 255, 0.14); }
+  .spark .line { fill: none; stroke: #9fd6ff; stroke-width: 1.4; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px rgba(120, 200, 255, 0.8)); }
+  .spark .dot { fill: #fff; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(120, 190, 255, 0.16); }
+  .stats div { display: flex; flex-direction: column; gap: 5px; }
+  .stats b { font: 500 20px/1 var(--mono); letter-spacing: 0.02em; color: #f2f8ff; }
+  .foot { display: flex; gap: 6px; margin-top: 14px; }
+  .foot span {
+    flex: 1; text-align: center; font: 500 8px/1 var(--mono); letter-spacing: 0.16em;
+    color: var(--dim); border: 1px solid rgba(120, 190, 255, 0.22); border-radius: 3px; padding: 6px 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* 四角括號：預設淡藍，聚焦時橘色外擴 */
+  .card .c {
+    position: absolute; width: 22px; height: 22px;
+    border: 0 solid rgba(120, 190, 255, 0.35);
+    transition: border-color 0.4s, transform 0.5s cubic-bezier(.2,.9,.2,1), width 0.5s, height 0.5s;
+    --o: -1px;
+  }
+  .card .c.tl { top: var(--o); left: var(--o); border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 8px; }
+  .card .c.tr { top: var(--o); right: var(--o); border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 8px; }
+  .card .c.bl { bottom: var(--o); left: var(--o); border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 8px; }
+  .card .c.br { bottom: var(--o); right: var(--o); border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 8px; }
+
+  .card .glow {
+    position: absolute; inset: -2px; border-radius: 10px; pointer-events: none;
+    opacity: 0; transition: opacity 0.5s;
+    box-shadow:
+      0 0 0 1px rgba(255, 170, 90, 0.5),
+      0 0 30px rgba(255, 160, 80, 0.35),
+      0 0 90px rgba(120, 190, 255, 0.25),
+      inset 0 0 40px rgba(255, 170, 90, 0.08);
+  }
+  .card.focused { border-color: rgba(255, 190, 120, 0.55); }
+  .card.focused .glow { opacity: 1; }
+  .card.focused .c { border-color: var(--ember); width: 34px; height: 34px; --o: -12px; border-radius: 0 !important; filter: drop-shadow(0 0 6px rgba(255, 160, 80, 0.9)); }
+  .card.focused h2 { text-shadow: 0 0 22px rgba(255, 200, 140, 0.35), 0 0 18px rgba(140, 200, 255, 0.45); }
+
+  /* 殘影：同一張卡的複製品，只留線條與文字，拖在本體後面 */
+  .card.ghost {
+    pointer-events: none;
+    background: none;
+    border-color: rgba(120, 200, 255, 0.35);
+    box-shadow: none;
+    color: #9fd6ff;
+  }
+  .card.ghost h2, .card.ghost .stats b { color: #bfe6ff; }
+  .card.ghost .glow, .card.ghost .c { display: none; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; font: 500 10px/1.6 var(--mono); letter-spacing: 0.18em; color: var(--dim); }
+  #hud .tl { position: absolute; top: calc(18px + env(safe-area-inset-top, 0px)); left: 22px; }
+  #hud .tl b { color: var(--ink); font-weight: 500; }
+  #hud .tr { position: absolute; top: calc(18px + env(safe-area-inset-top, 0px)); right: 22px; text-align: right; }
+  #hud .tr .clock { font-size: 22px; letter-spacing: 0.06em; color: var(--ink); line-height: 1.1; }
+  #hud .bc {
+    position: absolute; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  #chips { display: flex; gap: 6px; }
+  #chips span {
+    border: 1px solid rgba(120, 190, 255, 0.3); border-radius: 3px; padding: 5px 9px;
+    background: rgba(6, 12, 28, 0.55); color: var(--cyan); font-size: 9px; letter-spacing: 0.2em;
+    opacity: 0; transform: translateY(6px); transition: opacity 0.4s, transform 0.4s;
+  }
+  #chips span.in { opacity: 1; transform: none; }
+  #hint { color: var(--dim); font-size: 9px; }
+  #hint kbd { color: var(--ink); border: 1px solid rgba(120, 190, 255, 0.3); border-radius: 3px; padding: 1px 5px; font: inherit; }
+  #log { position: absolute; left: 22px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); font-size: 9px; line-height: 1.7; letter-spacing: 0.12em; }
+  #log .t { color: #3f567a; margin-right: 10px; }
+  #log .k { color: var(--dim); margin-right: 10px; }
+  #log .v { color: var(--ink); }
+  #log .v.hot { color: var(--ember); }
+  @media (max-width: 720px) { #log { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="css"></div>
+<div id="hud">
+  <div class="tl"><b>NEXUS</b> · WORLD<br><span>DARK LAB · V1.0</span></div>
+  <div class="tr"><div class="clock" id="clock">--:--</div><span id="date"></span></div>
+  <div class="bc">
+    <div id="chips"></div>
+    <div id="hint"><kbd>←</kbd> <kbd>→</kbd> 切換 · 滾輪 / 拖曳 · 點卡片聚焦 · <kbd>1</kbd>–<kbd>8</kbd> 直接跳</div>
+  </div>
+  <div id="log"></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { CARDS, cardHTML } from './cards.js';
+
+// ---------- 可調參數 ----------
+const CARD_PX = { w: 320, h: 470 };   // 與 CSS .card 同步
+const CARD_SCALE = 0.0075;             // px → 世界單位（320px ≈ 2.4）
+const SPACING = 3.3;                   // 相鄰卡片中心距
+const RECEDE = 1.3;                    // 每遠一張往後退多少
+const TURN = 0.22;                     // 每遠一張繞 Y 轉多少（弧形）
+const VISIBLE = 3;                     // 兩側各顯示幾張
+const CARD_Y = 1.05;                   // 卡片中心高度
+const FLOOR_Y = -1.25;
+const EASE_MAIN = 9;                   // 本體追目標的速度
+const EASE_GHOST = 3.2;                // 殘影追目標的速度（越慢拖越長）
+
+// ---------- 場景 / 相機 ----------
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x02050d, 0.055);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+const CAM = new THREE.Vector3(0, 1.25, 10.5);
+camera.position.copy(CAM);
+camera.lookAt(0, 0.85, 0);
+
+const glCanvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: false });
+renderer.setClearColor(0x02050d, 1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.5, 0.55);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+const cssRenderer = new CSS3DRenderer({ element: document.getElementById('css') });
+
+// ---------- 地板網格（自訂 shader：細線 + 距離淡出 + 聚焦處光暈） ----------
+const gridMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: {
+    uTime: { value: 0 },
+    uFocus: { value: new THREE.Vector2(0, 0) },  // 聚焦卡片在地板上的 x,z
+    uColor: { value: new THREE.Color(0x4aa8ff) },
+  },
+  vertexShader: `
+    varying vec3 vPos;
+    void main(){ vPos = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform float uTime; uniform vec2 uFocus; uniform vec3 uColor;
+    varying vec3 vPos;
+    float gridLine(vec2 p, float step){
+      vec2 g = abs(fract(p / step - 0.5) - 0.5) / fwidth(p / step);
+      return 1.0 - min(min(g.x, g.y), 1.0);
+    }
+    void main(){
+      vec2 p = vPos.xz;
+      float fine = gridLine(p, 0.5) * 0.35;
+      float coarse = gridLine(p, 2.0) * 0.9;
+      float lines = max(fine, coarse);
+      float dist = length(p - vec2(0.0, 2.0));
+      float fade = exp(-dist * 0.11);
+      // 掃描波：一圈圈由中心往外
+      float ring = smoothstep(0.0, 1.0, 1.0 - abs(fract(dist * 0.12 - uTime * 0.08) - 0.5) * 2.0);
+      float focus = exp(-length(p - uFocus) * 0.9);
+      vec3 col = uColor * lines * (0.55 + 0.35 * ring) * fade;
+      col += uColor * focus * 0.9 * (0.6 + lines);
+      col += vec3(1.0, 0.72, 0.4) * focus * 0.22;
+      float a = clamp(lines * fade * 0.9 + focus * 0.6, 0.0, 1.0);
+      gl_FragColor = vec4(col, a);
+    }`,
+});
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), gridMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = FLOOR_Y;
+scene.add(floor);
+
+// ---------- 星塵 ----------
+{
+  const N = 1400;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 40;
+    pos[i * 3 + 1] = Math.random() * 10 - 1.5;
+    pos[i * 3 + 2] = -Math.random() * 30 + 4;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({ color: 0x9fd0ff, size: 0.045, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+  scene.add(new THREE.Points(g, m));
+}
+
+// ---------- 光柱（由上而下掃過的能量帶 + 常駐微光） ----------
+const beamMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { uTime: { value: 0 }, uSweep: { value: -1 }, uBase: { value: 0.0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform float uTime, uSweep, uBase; varying vec2 vUv;
+    void main(){
+      float x = vUv.x - 0.5;
+      float core = exp(-x * x * 900.0);
+      float halo = exp(-x * x * 60.0);
+      float vert = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
+      vec3 blue = vec3(0.45, 0.75, 1.0), warm = vec3(1.0, 0.85, 0.6);
+      vec3 col = (blue * halo * 0.08 + vec3(1.0) * core * 0.22) * vert * uBase;
+      if (uSweep >= 0.0) {
+        float y = 1.0 - vUv.y;                 // 0 頂 → 1 底
+        float band = exp(-pow((y - uSweep) * 9.0, 2.0));
+        float trail = smoothstep(uSweep, uSweep - 0.5, y) * (1.0 - smoothstep(0.0, 1.2, uSweep)) * 0.5;
+        col += (warm * core * 1.1 + blue * halo * 0.35) * (band + trail);
+      }
+      float flick = 0.9 + 0.1 * sin(uTime * 23.0 + vUv.y * 40.0);
+      gl_FragColor = vec4(col * flick, 1.0);
+    }`,
+});
+const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 7.5), beamMat);
+beam.position.set(0, CARD_Y + 1.0, -0.25);
+scene.add(beam);
+
+// 聚焦卡片後方的柔光
+const haloMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { uInt: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `uniform float uInt; varying vec2 vUv;
+    void main(){ vec2 d = (vUv - 0.5) * vec2(1.0, 0.8); float r = length(d);
+      float g = exp(-r * r * 14.0); gl_FragColor = vec4(vec3(0.35, 0.6, 1.0) * g * 0.16 * uInt + vec3(1.0, 0.6, 0.3) * g * g * 0.08 * uInt, 1.0); }`,
+});
+const halo = new THREE.Mesh(new THREE.PlaneGeometry(6, 7), haloMat);
+halo.position.set(0, CARD_Y, -0.6);
+scene.add(halo);
+
+// ---------- 卡片（CSS3D） ----------
+const cssScene = new THREE.Scene();
+const items = CARDS.map((data, i) => {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = cardHTML(data);
+  el.addEventListener('click', () => { if (i !== focused) focus(i); });
+  const obj = new CSS3DObject(el);
+  obj.scale.setScalar(CARD_SCALE);
+
+  const ghostEl = el.cloneNode(true);
+  ghostEl.classList.add('ghost');
+  const ghost = new CSS3DObject(ghostEl);
+  ghost.scale.setScalar(CARD_SCALE);
+
+  cssScene.add(ghost);   // 先加殘影，再加本體，讓本體在上層
+  cssScene.add(obj);
+  const st = { x: 0, y: CARD_Y, z: 0, ry: 0, s: 1, o: 0 };
+  return { data, el, obj, ghostEl, ghost, cur: { ...st }, gcur: { ...st }, target: { ...st } };
+});
+
+let focused = 2;   // 一開始聚焦 MARKETS
+let sweepT = -1;   // 光柱掃描進度，-1 表示未啟動
+let beamX = 0;
+
+function layout() {
+  items.forEach((it, i) => {
+    const d = i - focused;
+    const ad = Math.abs(d);
+    const t = it.target;
+    t.x = d * SPACING;
+    t.z = -ad * RECEDE;
+    t.y = CARD_Y - ad * 0.06;
+    t.ry = -d * TURN;
+    t.s = ad === 0 ? 1 : 0.88 - ad * 0.04;
+    t.o = ad === 0 ? 1 : ad > VISIBLE ? 0 : 0.5 - (ad - 1) * 0.16;
+    it.el.classList.toggle('focused', d === 0);
+  });
+}
+
+function focus(i, { quiet = false } = {}) {
+  const prev = focused;
+  focused = (i + items.length) % items.length;
+  layout();
+  sweepT = 0;
+  beamMat.uniforms.uBase.value = 0;
+  if (!quiet) {
+    const name = items[focused].data.title;
+    log('WORLD', `FOCUS · ${name}`, true);
+    setTimeout(() => log('WORLD', `PRESENTING · ${name}`), 450);
+    chips([`FOCUSED ${name}`, `OPENED ${name}`]);
+  }
+  return prev;
+}
+
+// ---------- 輸入 ----------
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'd') focus(focused + 1);
+  else if (e.key === 'ArrowLeft' || e.key === 'a') focus(focused - 1);
+  else if (/^[1-9]$/.test(e.key) && +e.key <= items.length) focus(+e.key - 1);
+});
+let wheelAcc = 0, wheelLock = 0;
+addEventListener('wheel', (e) => {
+  const now = performance.now();
+  if (now < wheelLock) return;
+  wheelAcc += e.deltaX || e.deltaY;
+  if (Math.abs(wheelAcc) > 60) { focus(focused + Math.sign(wheelAcc)); wheelAcc = 0; wheelLock = now + 450; }
+}, { passive: true });
+let drag = null;
+addEventListener('pointerdown', (e) => { drag = { x: e.clientX, t: performance.now() }; });
+addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  if (Math.abs(dx) > 60 && performance.now() - drag.t < 600) focus(focused - Math.sign(dx));
+  drag = null;
+});
+const mouse = { x: 0, y: 0 };
+addEventListener('pointermove', (e) => { mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1; });
+
+// ---------- HUD ----------
+const logEl = document.getElementById('log');
+const logs = [];
+function log(k, v, hot = false) {
+  const t = new Date();
+  const ts = `${String(t.getMinutes()).padStart(2, '0')}:${String(t.getSeconds()).padStart(2, '0')}`;
+  logs.push(`<div><span class="t">${ts}</span><span class="k">${k}</span><span class="v${hot ? ' hot' : ''}">${v}</span></div>`);
+  if (logs.length > 7) logs.shift();
+  logEl.innerHTML = logs.join('');
+}
+const chipsEl = document.getElementById('chips');
+function chips(list) {
+  chipsEl.innerHTML = list.map(s => `<span>${s}</span>`).join('');
+  requestAnimationFrame(() => [...chipsEl.children].forEach((c, i) => setTimeout(() => c.classList.add('in'), i * 120)));
+}
+function tickClock() {
+  const d = new Date();
+  document.getElementById('clock').textContent = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('date').textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase();
+}
+tickClock(); setInterval(tickClock, 10000);
+
+// ---------- 主迴圈 ----------
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  cssRenderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+const lerp = (a, b, k) => a + (b - a) * k;
+let last = performance.now();
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const time = now / 1000;
+  const kMain = 1 - Math.exp(-dt * EASE_MAIN);
+  const kGhost = 1 - Math.exp(-dt * EASE_GHOST);
+
+  let ghostTotal = 0;
+  for (const it of items) {
+    const { cur, gcur, target } = it;
+    for (const key of ['x', 'y', 'z', 'ry', 's', 'o']) {
+      cur[key] = lerp(cur[key], target[key], kMain);
+      gcur[key] = lerp(gcur[key], target[key], kGhost);
+    }
+    const bob = Math.sin(time * 1.1 + it.data.id.charCodeAt(2)) * 0.02;
+    it.obj.position.set(cur.x, cur.y + bob, cur.z);
+    it.obj.rotation.y = cur.ry;
+    it.obj.scale.setScalar(CARD_SCALE * cur.s);
+    it.el.style.opacity = cur.o.toFixed(3);
+    it.el.style.visibility = cur.o < 0.01 ? 'hidden' : 'visible';
+
+    // 殘影：與本體的距離決定透明度，停下來時自動消失
+    const gap = Math.abs(gcur.x - cur.x) + Math.abs(gcur.z - cur.z) * 0.5 + Math.abs(gcur.ry - cur.ry) * 2;
+    const go = gap < 0.012 ? 0 : Math.min(0.55, gap * 1.6) * Math.max(cur.o, target.o);
+    ghostTotal += go;
+    it.ghost.position.set(gcur.x, gcur.y + bob, gcur.z);
+    it.ghost.rotation.y = gcur.ry;
+    it.ghost.scale.setScalar(CARD_SCALE * gcur.s);
+    it.ghostEl.style.opacity = go.toFixed(3);
+    it.ghostEl.style.visibility = go < 0.01 ? 'hidden' : 'visible';
+  }
+
+  // 光柱與光暈跟到聚焦卡
+  const fx = items[focused].cur.x;
+  beamX = lerp(beamX, fx, 1 - Math.exp(-dt * 10));
+  beam.position.x = beamX;
+  halo.position.x = beamX;
+  gridMat.uniforms.uFocus.value.set(beamX, 0);
+  if (sweepT >= 0) {
+    sweepT += dt * 1.35;
+    beamMat.uniforms.uSweep.value = sweepT;
+    if (sweepT > 1.4) { sweepT = -1; beamMat.uniforms.uSweep.value = -1; }
+  }
+  beamMat.uniforms.uBase.value = lerp(beamMat.uniforms.uBase.value, 1, 1 - Math.exp(-dt * 2.5));
+  haloMat.uniforms.uInt.value = 0.85 + 0.15 * Math.sin(time * 2.2) + ghostTotal * 0.4;
+  beamMat.uniforms.uTime.value = time;
+  gridMat.uniforms.uTime.value = time;
+
+  // 相機微視差
+  camera.position.x = lerp(camera.position.x, CAM.x + mouse.x * 0.45, 0.04);
+  camera.position.y = lerp(camera.position.y, CAM.y - mouse.y * 0.25, 0.04);
+  camera.lookAt(beamX * 0.15, 0.85, 0);
+
+  composer.render();
+  cssRenderer.render(cssScene, camera);
+  requestAnimationFrame(frame);
+}
+
+// 初始：先把所有卡片疊在中央再散開，做為開場動畫
+items.forEach((it) => { it.cur.o = 0; it.gcur.o = 0; it.cur.z = it.gcur.z = -6; });
+layout();
+log('WORLD', 'DARK LAB');
+log('TRACK', `${items.length} CARDS · WORLD 1 · LIVE`);
+focus(focused, { quiet: true });
+chips([`FOCUSED ${items[focused].data.title}`, `OPENED ${items[focused].data.title}`]);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

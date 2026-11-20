@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Closed-Loop Discovery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage">
+
+  <!-- ───────── HEADER ───────── -->
+  <header class="panel hdr">
+    <div class="hdr-title">
+      <div class="eyebrow">PLATE I</div>
+      <h1>CLOSED-LOOP DISCOVERY</h1>
+      <div class="sub">EVE <span>vs</span> SACCHAROMYCES CEREVISIAE</div>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="hdr-clock">
+      <div class="tplus"><span class="k">T+</span><span id="timer">00.00</span></div>
+      <div class="pass">LOOP PASS <span id="pass">00%</span></div>
+    </div>
+    <div class="hdr-meta">
+      <span>RUN <b>2026-041</b></span>
+      <span>SYSTEM <b>EVE-LLM</b></span>
+      <span>CYCLES <b>950</b></span>
+      <span>CLUSTERS <b>1 408</b></span>
+      <span>PASS <b id="passno">09</b></span>
+      <svg id="spark" viewBox="0 0 120 18" preserveAspectRatio="none"><polyline/></svg>
+    </div>
+  </header>
+
+  <!-- ───────── STAGE CARDS ───────── -->
+  <section class="cards" id="cards"></section>
+
+  <!-- ───────── MAIN VIEWPORT ───────── -->
+  <section class="panel view">
+    <canvas id="gl"></canvas>
+    <div class="view-ui">
+      <div class="v-title">
+        <div class="t">THE YEAST GENOME · LIVE</div>
+        <div class="s">ZOOM <span id="zoom">1.86×</span> · CHROMOSOME IV</div>
+      </div>
+      <div class="v-rot">
+        <div class="t"><i class="dot"></i>ROTATING</div>
+        <div class="s">READINGS DISPLAY-ONLY</div>
+      </div>
+
+      <div class="v-left">
+        <div class="lbl">LOOP PASS</div>
+        <ul class="tracks" id="tracks"></ul>
+        <div class="lbl fq">FOCUS QUEUE</div>
+        <ol class="queue" id="queue"></ol>
+        <div class="tiny">gemmae 0.6</div>
+      </div>
+
+      <div class="v-right">
+        <svg class="dial" viewBox="0 0 60 60">
+          <circle cx="30" cy="30" r="26"/>
+          <circle cx="30" cy="30" r="2" class="c"/>
+          <line id="needle" x1="30" y1="30" x2="30" y2="8"/>
+        </svg>
+        <div class="tiny r">1026 · XI</div>
+        <div class="tiny r sp">ΔG −9.4</div>
+        <div class="tiny r">plexus</div>
+        <div class="tiny r sp">H(X) 1.73</div>
+        <div class="tiny r">CHR IV</div>
+      </div>
+
+      <div class="focus" id="focus">
+        <i></i><i></i><i></i><i></i>
+        <span class="tag" id="focusTag">SP-041</span>
+        <span class="um">4.1 µm</span>
+      </div>
+      <div class="focus small" id="focus2"><i></i><i></i><i></i><i></i><span class="tag">RS-14</span></div>
+
+      <div class="callout" id="callout">
+        <div class="c-title" id="cTitle"></div>
+        <div class="c-rows" id="cRows"></div>
+        <div class="c-verdict"><span>VERDICT</span><b id="cVerdict"></b></div>
+      </div>
+
+      <div class="lens">
+        <div class="t">LENS <span id="lensZoom">2.35×</span></div>
+        <div class="bar"><i></i>145 nm</div>
+        <div class="cross"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── BOTTOM PANELS ───────── -->
+  <section class="panels">
+    <div class="panel p">
+      <div class="p-h"><span class="n">I</span><span class="t">GROWTH CURVES</span></div>
+      <div class="p-s">OD 600 nm across the plate</div>
+      <svg id="growth" viewBox="0 0 340 170"></svg>
+      <div class="p-f"><span class="k">WELLS READ</span><b id="wells">000 / 384</b><span class="k r">12 MIN INTERVAL</span></div>
+    </div>
+
+    <div class="panel p">
+      <div class="p-h"><span class="n">II</span><span class="t">METABOLIC MAP</span></div>
+      <div class="p-s">reactions the loop can reach</div>
+      <div class="map-row">
+        <svg id="net" viewBox="0 0 160 120"></svg>
+        <div class="kv">
+          <div><span>NODES</span><b class="pk">23</b></div>
+          <div><span>REACTIONS</span><b class="pk">37</b></div>
+          <div><span>HUB DEGREE</span><b class="pk">5</b></div>
+          <div><span>ISOLATED</span><b>0</b></div>
+        </div>
+      </div>
+      <div class="flag">GENES FLAGGED <span id="flagged">06 / 07</span></div>
+      <div class="rank-h">RANKED BY EFFECT SIZE</div>
+      <ol class="rank" id="rank"></ol>
+    </div>
+
+    <div class="panel p">
+      <div class="p-h"><span class="n">III</span><span class="t">ASSAY WATCH</span><span class="rec"><i></i>REC</span></div>
+      <div class="p-s">the culture under the objective</div>
+      <div class="assay-row">
+        <div class="scope"><canvas id="scope" width="170" height="170"></canvas><div class="bar"><i></i>10 µm</div></div>
+        <div class="kv">
+          <div><span>STRAIN</span><b>TPI1Δ</b></div>
+          <div><span>BUDDING</span><b id="bud">42 %</b></div>
+          <div><span>MEDIUM</span><b>YPD 30 °C</b></div>
+          <div><span>REPLICATES</span><b>6 / 6</b></div>
+          <div><span>STATUS</span><b class="pk">VERIFIED</b></div>
+          <div class="divh">DIVISION EVENTS</div>
+          <div class="bars" id="bars"></div>
+          <div class="divf"><span>LAST 14 MIN</span><span id="divrate">40 / MIN</span></div>
+        </div>
+      </div>
+      <div class="p-f"><span class="k">CLOSED-LOOP LAB · NO HUMAN IN THE LOOP</span></div>
+    </div>
+  </section>
+
+  <!-- ───────── FOOTER ───────── -->
+  <footer>
+    <div class="ticker"><div class="track" id="ticker"></div></div>
+    <div class="slogan">NO HUMAN WROTE THE HYPOTHESIS, AND NO HUMAN RAN THE ASSAY</div>
+    <div class="credits"><span>CHALMERS · J. R. SOC. INTERFACE 2026</span><span>THE LOOP PROPOSES · THE LOOP CONFIRMS</span></div>
+  </footer>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

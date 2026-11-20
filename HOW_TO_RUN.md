@@ -1,0 +1,184 @@
+# NEXUS · 一套可操作的互動系統
+
+三個視覺模式疊在同一個網頁上，底下是一條從頭到尾不中斷的 PersonaPlex 全雙工語音對話：
+
+| 模式 | 畫面 | 用途 | 原始實驗場 |
+|---|---|---|---|
+| **Embodied** | 粒子人形 | 身份確認（聲紋）、快速問答 | `Humanoid_Particle_Shader` |
+| **World** | 全像卡片輪播 | 選擇要進行的工作（9 張卡） | `World_Cards` |
+| **Assistant** | 平面儀表板 | 該工作的詳細資訊（Closed-Loop Discovery；HYPERSCANNING 卡是 EyeGaze-Multimodal 的融合回放，橫式） | `Closed_Loop_Discovery` · `tools/pack_hyperscan.py` |
+
+輸入來源四條，都匯進同一個「意圖」通道，由外殼依目前模式決定意義：
+
+1. **語音指令**：瀏覽器 Web Speech API 聽使用者（中英文都可，Chrome / Safari）。
+2. **模型的確認句**：PersonaPlex 被提示在切換時說固定句子（“Entering world mode.” / “Opening Projects.” / “Going back.” / “Returning home.”），逐字稿一出現就切換。
+3. **頭部／手勢**：MediaPipe（`Head_Hand_Tracking` 的移植）：頭部視差、捏合拖曳、揮手、捏一下、雙手拉開／靠近。
+4. **鍵盤／輸入框**：`1 2 3` 切模式、`← →`、`Enter`、`Esc`、`P`、`G`、`C`、`M`、`/`、`H`。
+
+## 啟動
+
+```bash
+./nexus.sh build                                   # 第一次，或改過 personaplex/client 之後
+./nexus.sh local -q 8                              # 本機 MLX 跑模型（M4 Pro 48 GB 可）+ 聲紋辨識
+./nexus.sh remote https://personaplex.fixcollege.xyz 你的KEY   # 或：接遠端 PersonaPlex + 聲紋辨識
+./nexus.sh ui                                      # 只看畫面（沒有語音後端）
+# 開 http://localhost:8998 → 按 START
+```
+
+`local` 與 `remote` 現在都會做聲紋辨識（`--no-speaker-id` 關掉，`--speaker-threshold 0.4` 調嚴）。
+聲紋登錄仍在首頁 **Speakers** 面板（錄 12 秒），登錄檔在 `personaplex/personaplex_mlx/speakers.json`。
+
+## 一次完整的流程
+
+1. **START**：要麥克風；勾選的話同時開鏡頭（MediaPipe 由 CDN 載入，第一次約 10 MB）與語音指令。
+   人形組合完成後 NEXUS 以「gate」人設開口：打招呼、請你說名字。
+2. **身份確認**：你講幾句話，relay／server 的 ECAPA-TDNN 連續兩次認出同一人（分數 ≥ 0.35）→
+   HUD 顯示 `ID · SAM ✓ 0.62`、記錄 `IDENTITY LOCKED`，並**自動以該人的 operator 人設重新連線**（人形散開再組合，模型會叫你的名字）。
+   沒有登錄任何聲紋、或沒有聲紋服務：6 秒後自動以訪客進入；也可以說「訪客模式」或按 `G`。
+   未確認身份前，進入 World 的指令會被擋下（`GATE · IDENTITY REQUIRED`）。
+3. **進入 World**：說「進入工作模式」「開始工作」“let's work” / 揮手 / 捏一下 / `2`。
+   模型若回 “Entering world mode.” 也會切換。
+4. **選卡**：揮手或 `← →` 或捏合拖曳切換；說「打開專案」“open markets” 直接跳到那張並打開；捏一下 / `Enter` 打開聚焦的卡。
+   打開時卡片朝相機放大，接著切到 Assistant。
+5. **Assistant**：儀表板標題換成該卡（PLATE · PROJECTS 等）。打開 **HYPERSCANNING** 則是橫式的 EyeGaze-Multimodal 融合回放（240 個時間窗、30 秒一圈），「下一步／上一步」跳到下一個事件（融合救回單一模態的錯誤，或互動階段切換）。說「暫停／繼續／下一步／上一步」、捏一下暫停、揮手切換階段、雙手靠近或說「返回」回 World。
+6. **回到待機**：說「回到待機」“home” 或 `1`。對話全程沒有中斷，你隨時可以問它問題。
+
+右上角 `/` 輸入框可以直接打指令（沒有麥克風時測試用），`H` 顯示完整操作說明。
+
+## 程式位置（整合層）
+
+| 檔案 | 內容 |
+|---|---|
+| `nexus.sh` | 啟動器：build / local / remote / ui |
+| `personaplex/client/src/nexus/NexusShell.tsx` | 外殼：模式狀態機、意圖路由、身份閘門、鍵盤 |
+| `personaplex/client/src/nexus/intents.ts` | 中英文指令 → 意圖；模型確認句的嚴格比對；卡片別名 |
+| `personaplex/client/src/nexus/speech.ts` | Web Speech API 封裝（自動重啟、離線退避） |
+| `personaplex/client/src/nexus/transcript.ts` | 把模型逐字稿拼成句子；回音偵測（丟掉 ASR 聽到的模型自己的聲音） |
+| `personaplex/client/src/nexus/prompts.ts` | gate / guest / operator(name) 三段提示詞 |
+| `personaplex/client/src/nexus/bus.ts` | 共享狀態 + 意圖通道（`window.__nexus` 可在 devtools 看） |
+| `personaplex/client/src/nexus/NexusHUD.tsx`、`nexus.css` | 頂欄、提示、系統紀錄、鏡頭預覽、手勢游標、說明 |
+| `personaplex/client/src/tracking/` | `tracker.ts`（MediaPipe）、`gestures.ts`、`controller.ts`（手勢 → 各模式動作、揮手偵測） |
+| `personaplex/client/src/world/` | World 移植：`world.ts`（含 open 動畫、頭部視差）、`cards.ts`、`world.css` |
+| `personaplex/client/src/dashboard/` | Assistant 移植：`dashboard.ts`（pause / next / prev / setHeader）、`scene.ts`、`dashboard.css` |
+| `personaplex/personaplex_mlx/speaker_service.py` | 聲紋服務（從 remote_proxy 抽出），`server.py` 與 `remote_proxy.py` 共用 |
+
+原本三個獨立資料夾（`World_Cards`、`Closed_Loop_Discovery`、`Head_Hand_Tracking`）保留不動，仍可各自 `python3 -m http.server` 單獨看。
+
+## 調整
+
+- 指令詞：`intents.ts` 的 `R`（使用者）、`MODEL`（模型確認句）、`CARD_ALIASES`。
+- 手勢靈敏度：`tracking/controller.ts` 的 `SWIPE_DIST`、`DRAG_STEP`、`ZOOM_IN/OUT`；捏合門檻在 `tracker.ts` 的 `PINCH_ON/OFF`。
+- 身份門檻：`NexusShell.tsx` 的 `VERIFY_SCORE`、`VERIFY_HITS`、`SPEAKER_WAIT_MS`。
+- 語音指令語言：頂欄下拉（zh-TW / en-US / ja-JP）。
+- 卡片對應的儀表板標題：`world/cards.ts` 每張卡的 `dash`。
+
+## 已知限制
+
+- 語音指令用的是瀏覽器內建辨識（Chrome 會送到 Google），離線時會自動關閉並在 HUD 顯示 `ASR ERROR`；此時仍可靠模型確認句、手勢與鍵盤操作。
+- PersonaPlex 的人設在連線時固定，所以身份確認後是「重新連線」換人設，約 5 秒的散開／重組動畫，對話脈絡會重置。
+- Assistant 的儀表板內容（Closed-Loop Discovery）目前每張卡都一樣，只有標題換；要做每張卡不同的內容，從 `dashboard.ts` 的 `TIMELINE`／`TEMPLATE` 開始分支。
+
+---
+
+# 附：PersonaPlex × Humanoid Particle Shader（Embodied 層的細節）
+
+PersonaPlex 的網頁 UI 已換成粒子人頭：待機時是光球，連線後炸開、重組成人頭；
+臉部橘色核心與一圈圈往外擴散的波紋跟著模型的聲音跳動，藍色 Fresnel 輪廓與光環跟著你的麥克風呼吸，
+右上角 `STATUS` 顯示對話狀態（OFFLINE / CONNECTING / STANDBY / LISTENING / THINKING / SPEAKING）。
+
+## 1. 建置前端（改過 `client/` 之後才需要重做）
+
+```bash
+cd personaplex/client
+npm install            # 若 ~/.npm 權限壞掉：npm install --cache /tmp/npmcache
+npm run build          # 產出 client/dist
+```
+
+## 2. 啟動伺服器（Apple Silicon / MLX）
+
+```bash
+cd personaplex/personaplex_mlx
+source ../.venv-mlx/bin/activate
+python server.py -q 8                  # 開 http://localhost:8998
+```
+
+`server.py` 現在預設會服務 `client/dist`；想用 NVIDIA 原版 UI 加 `--static hf`，
+要指定別的目錄加 `--static /path/to/dir`。
+
+## 2b. 不在本機跑模型：改用遠端 PersonaPlex 伺服器
+
+遠端（例如 `https://personaplex.fixcollege.xyz`）需要 API key，它會說「Open this page once as /?api_key=<key>」。
+兩種接法，擇一：
+
+**A. 本機只跑一個小 relay（最穩，不用猜遠端怎麼驗證）**
+
+```bash
+cd personaplex/personaplex_mlx && source ../.venv-mlx/bin/activate
+python remote_proxy.py --remote https://personaplex.fixcollege.xyz --api-key 你的KEY
+# 開 http://localhost:8998，首頁 Server 欄位留空即可
+```
+
+它只服務 `client/dist` 並把 `/api/chat` 的 WebSocket 轉去遠端：先用 `/?api_key=` 開一次拿 cookie，
+再連 `wss://…/api/chat?…&api_key=KEY`。金鑰錯會在終端印 `upstream HTTP 401`。不載入任何模型。
+
+**B. 瀏覽器直連遠端（連 Python 都不用）**
+
+```bash
+cd personaplex/client && npx vite preview --port 8998    # 或任何靜態伺服器服務 dist/
+```
+
+首頁展開 **Server**，填遠端網址與 API key（存在 localStorage），或直接開
+`http://localhost:8998/?worker_addr=https://personaplex.fixcollege.xyz&api_key=你的KEY`。
+前端會自動換成 `wss://` 並把 `api_key` 掛在 WebSocket 網址上。
+如果遠端只認 cookie 不認網址參數，直連會被 401 擋掉，那就改用 A。
+
+麥克風只能在 `https://` 或 `http://localhost` 使用，所以本機位址要用 localhost。
+
+## 2c. 聲紋辨識：讓它知道是誰在講話（relay 模式）
+
+`remote_proxy.py` 啟動時會順便載入 ECAPA-TDNN（speechbrain，CPU 跑，每次比對約 15 ms）。
+麥克風串流經過 relay 時被攔下來解碼，每 0.5 秒拿最近 3 秒的有聲片段算一個聲紋向量，
+跟登錄過的人比 cosine 相似度，結果推到瀏覽器右上角 `SPEAKER: SAM 0.62`。
+
+```bash
+cd personaplex/personaplex_mlx && source ../.venv-mlx/bin/activate
+python remote_proxy.py --remote https://personaplex.fixcollege.xyz --api-key 你的KEY
+#   --speakers speakers.json      登錄檔位置（預設 personaplex_mlx/speakers.json）
+#   --speaker-threshold 0.35      要多像才報名字；誤認就調高，常常 UNKNOWN 就調低
+#   --no-speaker-id               關掉
+```
+
+**登錄**：首頁展開 **Speakers**，輸入名字、按「錄 12 秒登錄」隨便講話。至少要抓到 4 秒有聲音的片段。
+登錄完會顯示跟其他人的相似度，若超過 0.5 代表兩個人聲音很像或環境噪音太重，辨識會比較不穩。
+也可以用 REST：`POST /api/speakers/enroll?name=Sam&rate=48000`，body 是 float32 PCM。
+
+**辨識中**：開口約 1.5 到 2 秒後出現名字並持續更新，安靜後變回 `—`，講話但沒人符合顯示 `UNKNOWN`。
+其他程式可以連 `ws://localhost:8998/api/speaker` 收 JSON（`{"type":"speaker","speaker":"Sam","score":0.62,...}`）。
+
+限制：PersonaPlex 的 text prompt 連線時就固定了，模型本身不會因此知道是誰；要讓它用不同人設回應，
+得辨識到之後用該人的 prompt 重新連線。直連遠端（沒有 relay）時這個功能不會出現。
+
+## 3. 操作
+
+- 首頁選 prompt / 聲音後按 **Connect**：光球會散開並組成人頭，狀態走 DISPERSING → ASSEMBLING... → STANDBY。
+- 開口講話 → `LISTENING`；停下來等模型 → `THINKING`；模型出聲 → `SPEAKING`，臉部核心變亮變大、臉上出現波紋。
+- 右下角 **Particle FX** 可調等高線數量、核心光、金色神經、地形、光暈。
+- 離線時按 **SPACE** 可以預覽變形動畫；移動滑鼠會轉動人頭。
+- 左下角是模型說的逐字稿；斷線後可下載這次對話的錄音。
+
+## 程式位置
+
+| 檔案 | 內容 |
+|---|---|
+| `personaplex/client/src/particles/shaders.ts` | GLSL：人頭 / 地形 / 光環，含 `uGlow` `uVoice` `uMic` `uRip[]` 這些聲音驅動的 uniform |
+| `personaplex/client/src/particles/ParticleScene.ts` | three.js 場景、資料載入、RMS 音量量測、波紋觸發、狀態機 |
+| `personaplex/client/src/particles/ParticleHead.tsx` | 全螢幕 canvas + HUD + 設定面板（React） |
+| `personaplex/client/src/particles/visualBus.ts` | 把 AnalyserNode 與連線狀態從音訊 hooks 傳給場景 |
+| `personaplex/client/public/data/*.bin` | 人頭粒子（Mixamo 網格切片）與馬特洪峰 DEM，從原本的 base64 轉成二進位 |
+| `personaplex/personaplex_mlx/remote_proxy.py` | 本機 relay：服務 UI、把 /api/chat 轉去遠端、攔麥克風做聲紋辨識 |
+| `personaplex/personaplex_mlx/speaker_id.py` | ECAPA-TDNN 聲紋：登錄、滑動視窗辨識、簡單能量 VAD |
+| `personaplex/client/src/speaker/` | 瀏覽器端：/api/speaker 訂閱、登錄面板 |
+| `personaplex/client/src/dashboard/hyperscan/` | HYPERSCANNING 卡的橫式儀表板：`data.ts` 載入 trace、`stage.ts` 兩顆粒子頭 + 共享螢幕 + 腦間弧線、`hyperscan.ts` 版面與回放 |
+| `tools/pack_hyperscan.py` | 把 EyeGaze-Multimodal 的 `7_Analysis/video/trace.npz` 打包成 `public/data/hyperscan.{json,bin}`（目前是 synth trace：融合數學真、編碼器輸出模擬） |
+
+原本的單檔版本仍在 `Humanoid_Particle_Shader/index.html`（`python3 -m http.server 8080` 即可看）。

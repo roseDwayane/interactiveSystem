@@ -1,0 +1,71 @@
+/* World mode, scoped under #world. Three layers: .wgl (WebGL) → .wcss (CSS3D cards) → .whud */
+#world {
+  --void: #02050d; --ink: #d6ecff; --dim: #6a86ad; --cyan: #5fc9ff; --line: rgba(120, 190, 255, 0.28); --ember: #ffa14a;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --grot: "Space Grotesk", -apple-system, "PingFang TC", sans-serif;
+  position: fixed; inset: 0; z-index: 5;
+  background: var(--void); color: var(--ink); font-family: var(--mono);
+  overflow: hidden; visibility: hidden; opacity: 0; transform: scale(1.04);
+  transition: opacity 0.45s ease, transform 0.45s ease, visibility 0s linear 0.45s;
+}
+#world.active { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+#world .wgl, #world .wcss { position: absolute; inset: 0; width: 100%; height: 100%; }
+#world .wcss { pointer-events: none; }
+#world .wcss > div { pointer-events: none; }
+
+#world .card {
+  position: absolute; width: 320px; height: 470px; box-sizing: border-box; padding: 26px 26px 22px;
+  display: flex; flex-direction: column;
+  background: linear-gradient(180deg, rgba(14, 26, 52, 0.55), rgba(6, 12, 28, 0.62)), radial-gradient(120% 60% at 50% 0%, rgba(80, 150, 255, 0.14), transparent 60%);
+  border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03), inset 0 30px 60px -40px rgba(120, 200, 255, 0.35), 0 30px 60px -30px rgba(0, 0, 0, 0.8);
+  color: var(--ink); pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none;
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+#world .card .lbl { font: 500 9px/1 var(--mono); letter-spacing: 0.22em; color: var(--dim); text-transform: uppercase; }
+#world .card-top { display: flex; justify-content: space-between; align-items: center; font: 500 10px/1 var(--mono); letter-spacing: 0.2em; }
+#world .card-top .id { color: var(--ink); }
+#world .card-top .status { color: var(--cyan); display: flex; align-items: center; gap: 7px; }
+#world .card-top .status i { width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+#world .phase { align-self: flex-end; margin-top: 12px; font: 500 9px/1 var(--mono); letter-spacing: 0.2em; color: var(--dim); border: 1px solid rgba(120, 190, 255, 0.3); border-radius: 3px; padding: 4px 7px; }
+#world .icon { width: 56px; height: 56px; margin: 18px auto 10px; color: #b9a6ff; filter: drop-shadow(0 0 10px rgba(170, 140, 255, 0.6)); }
+#world .icon svg { width: 100%; height: 100%; }
+#world .card h2 { margin: 0; text-align: center; font: 700 30px/1.05 var(--grot); letter-spacing: 0.02em; color: #eef6ff; text-shadow: 0 0 18px rgba(140, 200, 255, 0.45); }
+#world .summary { margin: 10px 0 0; text-align: center; font: 500 11.5px/1.45 var(--grot); color: #aac4ea; min-height: 34px; }
+#world .tele { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+#world .spark { width: 100%; height: 48px; display: block; }
+#world .spark .area { fill: rgba(120, 190, 255, 0.14); }
+#world .spark .line { fill: none; stroke: #9fd6ff; stroke-width: 1.4; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px rgba(120, 200, 255, 0.8)); }
+#world .spark .dot { fill: #fff; }
+#world .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(120, 190, 255, 0.16); }
+#world .stats div { display: flex; flex-direction: column; gap: 5px; }
+#world .stats b { font: 500 20px/1 var(--mono); letter-spacing: 0.02em; color: #f2f8ff; }
+#world .foot { display: flex; gap: 6px; margin-top: 14px; }
+#world .foot span { flex: 1; text-align: center; font: 500 8px/1 var(--mono); letter-spacing: 0.16em; color: var(--dim); border: 1px solid rgba(120, 190, 255, 0.22); border-radius: 3px; padding: 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#world .card .c { position: absolute; width: 22px; height: 22px; border: 0 solid rgba(120, 190, 255, 0.35); transition: border-color 0.4s, transform 0.5s cubic-bezier(.2,.9,.2,1), width 0.5s, height 0.5s; --o: -1px; }
+#world .card .c.tl { top: var(--o); left: var(--o); border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 8px; }
+#world .card .c.tr { top: var(--o); right: var(--o); border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 8px; }
+#world .card .c.bl { bottom: var(--o); left: var(--o); border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 8px; }
+#world .card .c.br { bottom: var(--o); right: var(--o); border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 8px; }
+#world .card .glow { position: absolute; inset: -2px; border-radius: 10px; pointer-events: none; opacity: 0; transition: opacity 0.5s; box-shadow: 0 0 0 1px rgba(255, 170, 90, 0.5), 0 0 30px rgba(255, 160, 80, 0.35), 0 0 90px rgba(120, 190, 255, 0.25), inset 0 0 40px rgba(255, 170, 90, 0.08); }
+#world .card.focused { border-color: rgba(255, 190, 120, 0.55); }
+#world .card.focused .glow { opacity: 1; }
+#world .card.focused .c { border-color: var(--ember); width: 34px; height: 34px; --o: -12px; border-radius: 0 !important; filter: drop-shadow(0 0 6px rgba(255, 160, 80, 0.9)); }
+#world .card.focused h2 { text-shadow: 0 0 22px rgba(255, 200, 140, 0.35), 0 0 18px rgba(140, 200, 255, 0.45); }
+
+#world .card.wghost { pointer-events: none; background: none; border-color: rgba(120, 200, 255, 0.35); box-shadow: none; color: #9fd6ff; }
+#world .card.wghost h2, #world .card.wghost .stats b { color: #bfe6ff; }
+#world .card.wghost .glow, #world .card.wghost .c { display: none; }
+
+#world .whud { position: absolute; inset: 0; pointer-events: none; font: 500 10px/1.6 var(--mono); letter-spacing: 0.18em; color: var(--dim); }
+#world .whud .tl { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); left: 22px; }
+#world .whud .tl b { color: var(--ink); font-weight: 500; }
+#world .whud .tr { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); right: 22px; text-align: right; }
+#world .whud .wclock { font-size: 22px; letter-spacing: 0.06em; color: var(--ink); line-height: 1.1; }
+#world .whud .bc { position: absolute; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#world .wchips { display: flex; gap: 6px; }
+#world .wchips span { border: 1px solid rgba(120, 190, 255, 0.3); border-radius: 3px; padding: 5px 9px; background: rgba(6, 12, 28, 0.55); color: var(--cyan); font-size: 9px; letter-spacing: 0.2em; opacity: 0; transform: translateY(6px); transition: opacity 0.4s, transform 0.4s; }
+#world .wchips span.in { opacity: 1; transform: none; }
+#world .whint { color: var(--dim); font-size: 9px; white-space: nowrap; }
+#world .whint kbd { color: var(--ink); border: 1px solid rgba(120, 190, 255, 0.3); border-radius: 3px; padding: 1px 5px; font: inherit; }

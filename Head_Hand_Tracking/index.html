@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Head & Hand Tracking</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --void: #01040c; --panel: rgba(4,10,22,.80); --line: rgba(60,170,255,.25);
+    --ink: #d6ecff; --dim: #5f7ea6; --cyan: #27d4ff; --ember: #ff8a3d; --ok: #4ade80;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--void); color: var(--ink); font: 14px var(--sans); overflow: hidden; }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #hud { position: fixed; top: calc(14px + env(safe-area-inset-top,0px)); right: 16px; font: 500 11px/1.6 var(--mono);
+         letter-spacing: .14em; color: var(--cyan); text-align: right; pointer-events: none; text-shadow: 0 0 10px rgba(39,212,255,.7); white-space: pre; }
+  #hud .sub { color: var(--dim); text-shadow: none; }
+
+  #panel { position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom,0px)); width: min(300px, calc(100vw - 32px));
+           background: var(--panel); border: 1px solid var(--line); border-radius: 6px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+           display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .head h1 { margin: 0; font: 500 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .ghost { background: none; border: 1px solid var(--line); color: var(--dim); font: 11px var(--mono); padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+  #body { display: flex; flex-direction: column; gap: 9px; }
+  #start { font: 500 13px var(--sans); color: var(--void); background: var(--cyan); border: 0; border-radius: 4px; padding: 9px 12px; cursor: pointer;
+           display: flex; justify-content: space-between; align-items: center; }
+  #start:disabled { opacity: .5; cursor: default; }
+  #start:hover:not(:disabled) { filter: brightness(1.12); }
+  .ctl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; }
+  .ctl output { font: 11px var(--mono); color: var(--cyan); font-variant-numeric: tabular-nums; }
+  .ctl input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--cyan); margin: 0; }
+  .ctl .en { font: 10px var(--mono); color: var(--dim); letter-spacing: .06em; margin-left: 4px; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .chk input { accent-color: var(--cyan); margin: 0; }
+  .note { margin: 0; font-size: 11px; line-height: 1.55; color: var(--dim); }
+  .note b { color: var(--ink); font-weight: 500; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+
+  #cam { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom,0px)); width: 240px; aspect-ratio: 4 / 3;
+         border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #000; }
+  #cam video, #cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #cam video { transform: scaleX(-1); }
+  #cam canvas { transform: scaleX(-1); }
+  #cam.hidden { display: none; }
+
+  #cursor { position: fixed; left: 0; top: 0; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+            border: 2px solid var(--cyan); box-shadow: 0 0 12px rgba(39,212,255,.6); pointer-events: none; opacity: 0;
+            transition: opacity .15s, transform .1s, border-color .1s; }
+  #cursor.on { opacity: 1; }
+  #cursor.pinch { transform: scale(.55); border-color: var(--ember); box-shadow: 0 0 14px rgba(255,138,61,.8); }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="頭部與手部追蹤示範"></canvas>
+<div id="cursor"></div>
+
+<div id="hud"><div id="status">STATUS: BOOTING</div><div class="sub" id="info"></div></div>
+
+<aside id="panel">
+  <div class="head"><h1>Head &amp; Hand</h1><button class="ghost" id="collapse" aria-expanded="true" aria-controls="body">收合</button></div>
+  <div id="body">
+    <button id="start" disabled>載入模型中…</button>
+    <label class="ctl">視差強度<span class="en">PARALLAX</span><output id="o-parallax">1.00</output>
+      <input id="parallax" type="range" min="0" max="2" step="0.05" value="1"></label>
+    <label class="ctl">轉頭跟隨<span class="en">FOLLOW</span><output id="o-follow">1.00</output>
+      <input id="follow" type="range" min="0" max="1.5" step="0.05" value="1"></label>
+    <label class="ctl">手勢靈敏度<span class="en">GESTURE</span><output id="o-gain">1.00</output>
+      <input id="gain" type="range" min="0.2" max="3" step="0.1" value="1"></label>
+    <label class="chk"><input id="showcam" type="checkbox" checked> 顯示鏡頭與骨架</label>
+    <p class="note"><b>頭</b>：左右移動身體看視差；3D 頭會轉向你。<br>
+      <b>手</b>：拇指食指<b>捏住拖曳</b>＝旋轉；<b>雙手都捏</b>拉開/靠近＝縮放；<b>捏一下放開</b>＝選取指到的物件。</p>
+  </div>
+</aside>
+
+<div id="cam"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { createTracker } from './tracker.js';
+import { createGestures } from './gestures.js';
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status'), infoEl = $('info'), cursorEl = $('cursor');
+const setStatus = (s) => (statusEl.textContent = 'STATUS: ' + s.toUpperCase());
+
+// ---------- three.js 場景 ----------
+const canvas = $('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setClearColor(0x01040c);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x01040c, 8, 22);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+const CAM_DIST = 7;
+
+scene.add(new THREE.HemisphereLight(0x8ec5ff, 0x0b1a33, 0.9));
+const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(3, 5, 4); scene.add(key);
+const rim = new THREE.PointLight(0x27d4ff, 6, 20); rim.position.set(-4, 2, -3); scene.add(rim);
+
+// 地板網格：視差時最能看出深度
+const grid = new THREE.GridHelper(30, 30, 0x1c4d7a, 0x0d2440);
+grid.position.y = -2.2; scene.add(grid);
+
+// 占位用的「3D 頭」：之後換成 Humanoid_Particle_Shader 的粒子人頭
+const headGroup = new THREE.Group(); scene.add(headGroup);
+const headInner = new THREE.Group(); headGroup.add(headInner);   // 手勢旋轉/縮放作用在這層
+const skinMat = new THREE.MeshStandardMaterial({ color: 0x1a3a5c, roughness: 0.35, metalness: 0.4, emissive: 0x0a2a4a, emissiveIntensity: 0.6 });
+const head = new THREE.Mesh(new THREE.SphereGeometry(1.1, 48, 32), skinMat); headInner.add(head);
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0x27d4ff, emissive: 0x27d4ff, emissiveIntensity: 2.2 });
+for (const sx of [-0.38, 0.38]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), eyeMat); e.position.set(sx, 0.2, 0.98); headInner.add(e); }
+const nose = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 12), skinMat); nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.1, 1.15); headInner.add(nose);
+const wire = new THREE.Mesh(new THREE.SphereGeometry(1.14, 24, 16), new THREE.MeshBasicMaterial({ color: 0x27d4ff, wireframe: true, transparent: true, opacity: 0.08 })); headInner.add(wire);
+
+// 幾個不同深度的浮動方塊：可被選取、看視差
+const pickables = [];
+const boxGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+const spots = [[-3, 1.2, -2], [3, -0.6, -3], [-2.6, -1.4, 1.5], [2.8, 1.6, 1], [0, 2.4, -4], [-1.5, 2.2, 2.5]];
+spots.forEach(([x, y, z], i) => {
+  const m = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: 0x5f7ea6, roughness: 0.5, metalness: 0.3, emissive: 0x000000 }));
+  m.position.set(x, y, z); m.userData = { i, selected: false, spin: 0.2 + i * 0.07 }; scene.add(m); pickables.push(m);
+});
+pickables.push(head);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ---------- 追蹤器 + 手勢 ----------
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+let tracker = null;
+const look = { x: 0, y: 0, z: 1 };                 // 平滑後的頭位置（用來做視差 + 轉頭）
+const userRot = { x: 0, y: 0, tx: 0, ty: 0 };       // 手勢旋轉
+let userScale = 1, targetScale = 1, zoomBase = 1;
+const raycaster = new THREE.Raycaster();
+
+const gestures = createGestures({
+  onRotate: ({ dx, dy }) => { const k = +$('gain').value * 3.2; userRot.ty += dx * k; userRot.tx -= dy * k; },
+  onZoom: ({ scale }) => { targetScale = THREE.MathUtils.clamp(zoomBase * Math.pow(scale, +$('gain').value), 0.4, 2.5); },
+  onSelect: ({ x, y }) => {
+    raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+    const hit = raycaster.intersectObjects(pickables, false)[0];
+    if (!hit) return;
+    const o = hit.object;
+    o.userData.selected = !o.userData.selected;
+    o.material.emissive.set(o.userData.selected ? 0xff8a3d : (o === head ? 0x0a2a4a : 0x000000));
+    o.material.emissiveIntensity = o.userData.selected ? 1.6 : (o === head ? 0.6 : 0);
+    flash(x, y);
+  },
+  onModeChange: (m) => { if (m !== 'zoom') zoomBase = targetScale; },
+});
+
+function flash(x, y) {
+  const el = document.createElement('div');
+  Object.assign(el.style, { position: 'fixed', left: `${(x + 1) / 2 * innerWidth}px`, top: `${(1 - y) / 2 * innerHeight}px`, width: '20px', height: '20px',
+    margin: '-10px 0 0 -10px', borderRadius: '50%', border: '2px solid #ff8a3d', pointerEvents: 'none', transition: 'transform .4s, opacity .4s' });
+  document.body.appendChild(el);
+  requestAnimationFrame(() => { el.style.transform = 'scale(4)'; el.style.opacity = '0'; });
+  setTimeout(() => el.remove(), 450);
+}
+
+async function boot() {
+  setStatus('loading models');
+  tracker = await createTracker({ video, onStatus: setStatus });
+  window.tracker = tracker; window.gestures = gestures;   // 方便在 DevTools console 看 tracker.state
+  $('start').disabled = false;
+  $('start').innerHTML = '開啟鏡頭 <kbd>C</kbd>';
+  setStatus('ready');
+}
+boot().catch((e) => { setStatus('error'); infoEl.textContent = String(e); console.error(e); });
+
+async function startCam() {
+  if (!tracker) return;
+  try { await tracker.start(); $('start').textContent = '鏡頭已開啟'; $('start').disabled = true; }
+  catch (e) { setStatus('camera denied'); infoEl.textContent = String(e.message || e); }
+}
+$('start').addEventListener('click', startCam);
+addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'c') startCam(); });
+
+// ---------- debug 骨架 ----------
+const HAND_EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const FACE_PTS = [1, 33, 263, 61, 291, 10, 152, 234, 454];
+function drawOverlay(st) {
+  if (overlay.width !== video.videoWidth) { overlay.width = video.videoWidth || 640; overlay.height = video.videoHeight || 480; }
+  const W = overlay.width, H = overlay.height;
+  octx.clearRect(0, 0, W, H);
+  if (st.face.present && st.face.landmarks) {
+    octx.fillStyle = 'rgba(39,212,255,.55)';
+    const lm = st.face.landmarks;
+    for (let i = 0; i < lm.length; i += 3) octx.fillRect(lm[i].x * W - 0.5, lm[i].y * H - 0.5, 1.5, 1.5);
+    octx.fillStyle = '#ff8a3d';
+    for (const i of FACE_PTS) { octx.beginPath(); octx.arc(lm[i].x * W, lm[i].y * H, 3, 0, 7); octx.fill(); }
+  }
+  for (const hd of st.hands) {
+    const lm = hd.landmarks;
+    octx.strokeStyle = hd.pinch.active ? '#ff8a3d' : '#27d4ff'; octx.lineWidth = 2;
+    octx.beginPath();
+    for (const [a, b] of HAND_EDGES) { octx.moveTo(lm[a].x * W, lm[a].y * H); octx.lineTo(lm[b].x * W, lm[b].y * H); }
+    octx.stroke();
+    octx.fillStyle = '#fff';
+    for (const i of [4, 8]) { octx.beginPath(); octx.arc(lm[i].x * W, lm[i].y * H, 4, 0, 7); octx.fill(); }
+  }
+}
+
+// ---------- 主迴圈 ----------
+const lerp = (a, b, t) => a + (b - a) * t;
+const tmp = new THREE.Vector3();
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const st = tracker ? tracker.state : null;
+
+  if (st) {
+    gestures.update(st);
+    if (st.face.present) { look.x = lerp(look.x, st.face.x, 0.12); look.y = lerp(look.y, st.face.y, 0.12); look.z = lerp(look.z, st.face.z, 0.08); }
+    else { look.x = lerp(look.x, 0, 0.03); look.y = lerp(look.y, 0, 0.03); look.z = lerp(look.z, 1, 0.03); }
+    if ($('showcam').checked) drawOverlay(st);
+  }
+
+  // 視差：相機隨頭移動，但永遠看著原點 → 像從窗戶往裡看
+  const par = +$('parallax').value;
+  camera.position.set(look.x * 2.2 * par, look.y * 1.4 * par, CAM_DIST / (0.75 + 0.25 * look.z));
+  camera.lookAt(0, 0, 0);
+
+  // 3D 頭轉向使用者
+  const fol = +$('follow').value;
+  tmp.set(look.x * 4 * fol, look.y * 3 * fol, 6);
+  headGroup.lookAt(tmp);
+
+  // 手勢旋轉／縮放（作用在內層）
+  userRot.x = lerp(userRot.x, userRot.tx, 0.15); userRot.y = lerp(userRot.y, userRot.ty, 0.15);
+  if (gestures.mode === 'idle') { userRot.tx *= 0.995; userRot.ty *= 0.995; }   // 沒操作時慢慢回正
+  headInner.rotation.set(userRot.x, userRot.y, 0);
+  userScale = lerp(userScale, targetScale, 0.15);
+  headInner.scale.setScalar(userScale);
+
+  for (const b of pickables) if (b !== head) { b.rotation.y += b.userData.spin * dt; b.rotation.x += b.userData.spin * 0.6 * dt; }
+
+  // 螢幕游標
+  const c = gestures.cursor;
+  if (c) {
+    cursorEl.classList.add('on'); cursorEl.classList.toggle('pinch', c.pinching);
+    cursorEl.style.transform = `translate(${(c.x + 1) / 2 * innerWidth}px, ${(1 - c.y) / 2 * innerHeight}px)` + (c.pinching ? ' scale(.55)' : '');
+  } else cursorEl.classList.remove('on');
+
+  if (st && tracker) {
+    const f = st.face, hs = st.hands.map((h) => `${h.label[0]}${h.pinch.active ? '●' : '○'}${h.pinch.strength.toFixed(1)}`).join(' ');
+    infoEl.textContent =
+      `${st.fps} FPS · ${gestures.mode.toUpperCase()}\n` +
+      (f.present ? `FACE x${f.x.toFixed(2)} y${f.y.toFixed(2)} z${f.z.toFixed(2)}\nYAW ${(f.yaw * 57.3).toFixed(0)}° PITCH ${(f.pitch * 57.3).toFixed(0)}°` : 'FACE —') +
+      `\nHANDS ${hs || '—'}`;
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+// ---------- 面板 ----------
+for (const id of ['parallax', 'follow', 'gain']) $(id).addEventListener('input', () => ($('o-' + id).textContent = (+$(id).value).toFixed(2)));
+$('showcam').addEventListener('change', (e) => $('cam').classList.toggle('hidden', !e.target.checked));
+$('collapse').addEventListener('click', () => {
+  const open = $('body').hidden; $('body').hidden = !open;
+  $('collapse').textContent = open ? '收合' : '展開'; $('collapse').setAttribute('aria-expanded', String(open));
+});
+</script>
+</body>
+</html>

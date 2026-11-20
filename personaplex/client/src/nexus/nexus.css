@@ -1,0 +1,95 @@
+/* NEXUS shell chrome: top bar, hints, log, camera preview, gesture cursor, help.
+   body[data-mode] decides which embodied-layer elements stay visible. */
+#ntop {
+  position: fixed; z-index: 40; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; max-width: calc(100vw - 32px);
+  font: 500 10px/1 var(--mono); letter-spacing: 0.14em; color: var(--dim); white-space: nowrap; pointer-events: auto;
+}
+#ntop .brand { color: var(--cyan); text-shadow: 0 0 10px rgba(39, 212, 255, 0.6); font-weight: 500; letter-spacing: 0.22em; }
+#ntop .crumbs { display: flex; gap: 2px; }
+#ntop .crumbs span { padding: 4px 7px; border: 1px solid transparent; border-radius: 3px; color: var(--dim); }
+#ntop .crumbs span.on { color: var(--ember); border-color: rgba(255, 138, 61, 0.5); text-shadow: 0 0 8px rgba(255, 138, 61, 0.6); }
+#ntop .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 3px; background: none; color: var(--ink); font: inherit; letter-spacing: 0.12em; }
+#ntop .btn { cursor: pointer; }
+#ntop .btn:hover { border-color: var(--cyan); }
+#ntop .sel { padding: 3px 4px; color: var(--dim); cursor: pointer; }
+#ntop .dot { width: 6px; height: 6px; border-radius: 50%; background: #3a4a62; }
+#ntop .dot.on { background: #9dffb0; box-shadow: 0 0 6px #9dffb0; }
+#ntop .dot.warn { background: var(--ember); box-shadow: 0 0 6px var(--ember); }
+#ntop .cmd { color: var(--dim); max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+#ntop .cmd.ok { color: #9dffb0; }
+#ntop .cmd.no { color: var(--ember); }
+@media (max-width: 900px) { #ntop .cmd, #ntop .sel { display: none; } }
+
+#nsay {
+  position: fixed; z-index: 40; top: calc(46px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  padding: 5px 10px; font: 12px/1.4 var(--sans); color: var(--ink); max-width: min(720px, calc(100vw - 32px));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+#ncmd {
+  position: fixed; z-index: 40; right: calc(16px + env(safe-area-inset-right, 0px)); top: calc(12px + env(safe-area-inset-top, 0px));
+  width: 300px; padding: 4px 6px; opacity: 0.45; transition: opacity 0.2s;
+}
+#ncmd:focus-within, #ncmd:hover { opacity: 1; }
+#ncmd input { width: 100%; background: none; border: 0; outline: 0; color: var(--ink); font: 11px/1.4 var(--mono); }
+#ncmd input::placeholder { color: var(--dim); }
+body[data-mode="embodied"] #ncmd { top: auto; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+body:not([data-mode="embodied"]) #ncmd { top: calc(46px + env(safe-area-inset-top, 0px)); }
+@media (max-width: 1100px) { #ncmd { display: none; } }
+
+#nhint {
+  position: fixed; z-index: 40; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  font: 500 9px/1.6 var(--mono); letter-spacing: 0.16em; color: var(--dim); white-space: nowrap; pointer-events: none;
+  text-shadow: 0 0 8px rgba(0,0,0,0.9);
+}
+@media (max-width: 900px) { #nhint { display: none; } }
+
+#nlog {
+  position: fixed; z-index: 40; left: calc(22px + env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  font: 500 9px/1.7 var(--mono); letter-spacing: 0.12em; color: var(--dim); pointer-events: none; text-shadow: 0 0 6px rgba(0,0,0,0.9);
+}
+#nlog .t { color: #3f567a; margin-right: 10px; }
+#nlog .k { color: var(--dim); margin-right: 10px; }
+#nlog .v { color: var(--ink); }
+#nlog .v.hot { color: var(--ember); }
+body[data-mode="embodied"] #nlog { bottom: auto; top: calc(70px + env(safe-area-inset-top, 0px)); }
+@media (max-width: 720px) { #nlog { display: none; } }
+
+#campip {
+  position: fixed; z-index: 40; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 160px; height: 120px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #000;
+  display: none; opacity: 0.85;
+}
+#campip.on { display: block; }
+#campip video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+body[data-mode="embodied"] #campip { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+
+#gcursor {
+  position: fixed; z-index: 50; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgba(95, 201, 255, 0.9); box-shadow: 0 0 12px rgba(95, 201, 255, 0.7); opacity: 0;
+  transition: opacity 0.2s, border-color 0.15s, transform 0.05s linear;
+}
+#gcursor.pinch { border-color: var(--ember); box-shadow: 0 0 14px rgba(255, 138, 61, 0.9); background: rgba(255, 138, 61, 0.35); }
+
+#nhelp {
+  position: fixed; z-index: 60; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 22px; cursor: pointer;
+  font: 12px/1.6 var(--sans); color: var(--ink);
+}
+#nhelp h2 { margin: 0 0 10px; font: 500 12px var(--mono); letter-spacing: 0.18em; color: var(--cyan); }
+#nhelp table { border-collapse: collapse; width: 100%; }
+#nhelp th { text-align: left; vertical-align: top; padding: 5px 12px 5px 0; font: 500 10px var(--mono); letter-spacing: 0.1em; color: var(--dim); white-space: nowrap; }
+#nhelp td { padding: 5px 0; border-top: 1px solid var(--line); }
+#nhelp .note { margin-top: 12px; color: var(--dim); font-size: 11px; }
+
+/* embodied-layer elements only make sense in the embodied view */
+body:not([data-mode="embodied"]) #stage { visibility: hidden; }
+body:not([data-mode="embodied"]) #hud, body:not([data-mode="embodied"]) #fxpanel, body:not([data-mode="embodied"]) #transcript { display: none; }
+body:not([data-mode="embodied"]) #convo .topbar { opacity: 0.35; }
+body:not([data-mode="embodied"]) #convo .topbar:hover { opacity: 1; }
+#convo .topbar { z-index: 41; }
+#home .card h1 { font-size: 16px; }
+#home .start { display: flex; align-items: center; gap: 14px; justify-content: flex-end; flex-wrap: wrap; }
+#home .start label { display: inline-flex; align-items: center; gap: 6px; font: 11px var(--mono); letter-spacing: 0.08em; color: var(--dim); text-transform: none; cursor: pointer; }
+#home .start input[type="checkbox"] { accent-color: var(--cyan); }
