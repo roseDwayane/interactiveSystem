@@ -4,7 +4,7 @@
    next and prev jump between events (fusion rescued a wrong modality, or the phase changed). */
 import { CLASS_COLORS, CLASS_SHORT, eegFrame, gazeFrame, loadHyperscan, type HyperscanData, type HsEvent } from "./data";
 import { CHANNELS, createHsStage, type HsStage, type Rect } from "./stage";
-import type { Dashboard } from "../dashboard";
+import type { Dashboard } from "../types";
 
 const LOOP = 30;              // seconds per pass over all windows (240 windows → 8 per second)
 const TOP_INSET = 56;         // px reserved above the stage for the shell's top bar

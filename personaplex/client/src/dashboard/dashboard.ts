@@ -1,6 +1,7 @@
 /* Assistant mode: the Closed-Loop Discovery dashboard (port of Closed_Loop_Discovery/app.js)
    as a controllable widget: pause / resume / next / prev stage, header from the opened card. */
 import { createStage, type Stage } from "./scene";
+import type { Dashboard } from "./types";
 
 const LOOP = 30;
 const TOP_INSET = 56;   // px reserved above the stage for the shell's top bar
@@ -118,15 +119,6 @@ export const TEMPLATE = `
     <div class="credits"><span>CHALMERS · J. R. SOC. INTERFACE 2026</span><span>THE LOOP PROPOSES · THE LOOP CONFIRMS</span></div>
   </footer>
 </div>`;
-
-export type DashHeader = { eyebrow?: string; title?: string; sub?: string; run?: string; system?: string; viewTitle?: string };
-export type Dashboard = {
-  setActive(on: boolean): void;
-  pause(): void; resume(): void; togglePause(): boolean; readonly paused: boolean;
-  next(): void; prev(): void;
-  setHeader(h: DashHeader): void;
-  dispose(): void;
-};
 
 export function createDashboard(root: HTMLElement): Dashboard {
   root.innerHTML = TEMPLATE;

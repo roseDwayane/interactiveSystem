@@ -2,9 +2,10 @@
    (card.dash.kind): "hyperscan" → EyeGaze-Multimodal fusion replay, otherwise the
    Closed-Loop Discovery loop. It is rebuilt only when the kind changes, paused when hidden. */
 import { FC, useEffect, useRef } from "react";
-import { createDashboard, type Dashboard, type DashHeader } from "./dashboard";
+import { createDashboard } from "./dashboard";
+import type { Dashboard, DashHeader } from "./types";
 import { createHyperscanDashboard } from "./hyperscan/hyperscan";
-import type { CardData, DashKind } from "../world/cards";
+import type { CardData, DashKind } from "../world/cardCatalog";
 import "./dashboard.css";
 import "./hyperscan/hyperscan.css";
 

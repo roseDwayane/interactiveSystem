@@ -2,7 +2,7 @@
    only the card face, so it cannot show a change to the dashboard fields. */
 import { expect, test } from "vitest";
 import recorded from "../../e2e/fixtures/cardData.json";
-import { CARDS, cardIndex } from "./cards";
+import { CARDS, cardIndex } from "./cardCatalog";
 
 test("there are nine recorded cards", () => {
   expect(recorded.cards.length).toBe(9);

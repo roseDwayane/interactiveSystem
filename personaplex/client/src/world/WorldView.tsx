@@ -1,7 +1,7 @@
 /* React wrapper for the World carousel. The scene is created once and paused when hidden. */
 import { FC, useEffect, useRef, useState } from "react";
 import { WorldScene } from "./world";
-import type { CardData } from "./cards";
+import type { CardData } from "./cardCatalog";
 import { nexusBus } from "../nexus/bus";
 import { sceneControls } from "../nexus/pose";
 import "./world.css";

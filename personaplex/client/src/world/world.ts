@@ -7,7 +7,8 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { CARDS, cardHTML, type CardData } from "./cards";
+import { CARDS, type CardData } from "./cardCatalog";
+import { cardHTML } from "./cards";
 import { headPose } from "../nexus/pose";
 
 const CARD_PX = { w: 320, h: 470 };

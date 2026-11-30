@@ -2,7 +2,7 @@
    reads the recording. The HTML is the card face: the text for the dashboard is not part of it. */
 import { expect, test } from "vitest";
 import recorded from "../../e2e/fixtures/cardHtml.json";
-import { CARDS } from "./cards";
+import { CARDS } from "./cardCatalog";
 import { cardHTML } from "./cards";
 
 test("there are nine recorded cards", () => {
