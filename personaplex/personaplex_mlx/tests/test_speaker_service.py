@@ -267,6 +267,32 @@ def test_a_conversation_broadcasts_each_new_result_and_then_that_nobody_is_speak
     ]
 
 
+class TargetMismatch(AssertionError):
+    """Only the one target check of a reproduction test raises this, never its setup."""
+
+
+@pytest.mark.xfail(strict=True, raises=TargetMismatch, reason="B4")
+def test_a_result_is_not_replayed_after_its_conversation_has_ended(profiles):
+    svc = scripted_service(profiles)
+
+    async def scenario(client):
+        first, _ = await subscribe(client)
+        async with conversation(svc, [SAM]):
+            during = await first.received()
+        after = await first.received()
+        return during, after, (await subscribe(client))[1]
+
+    during, after, greeting = serve(svc, scenario)
+    assert [message["speaker"] for message in during] == ["Sam"]
+    assert [message["speaker"] for message in after] == [None]  # the conversation has ended
+    assert greeting[0] == status()
+
+    observed = [message["speaker"] for message in greeting[1:] if message["speaker"] is not None]
+    assert observed == ["Sam"]  # exactly the recorded wrong result
+    if observed != []:
+        raise TargetMismatch(f"expected [], got {observed}")
+
+
 def test_nothing_is_recognised_until_the_model_is_ready(profiles):
     svc = scripted_service(profiles)
     svc.ready = False
