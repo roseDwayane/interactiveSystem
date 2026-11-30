@@ -1,0 +1,21 @@
+{
+  "about": "Synthetic /api/speaker messages shared by pytest and Playwright. `messages` mirrors what speaker_service.py sends today; `story4Fields` is what Story 4 adds to every `speaker` message. All names and scores are made up.",
+  "story4Fields": { "conversationId": "conversation-1", "seq": 1 },
+  "messages": {
+    "status": { "type": "status", "ready": true, "profiles": ["Sam"] },
+    "recognised": {
+      "type": "speaker", "speaker": "Sam", "score": 0.6, "best": "Sam",
+      "scores": { "Sam": 0.6 }, "voiced": 2.5, "t": 1750000000.0
+    },
+    "unrecognised": {
+      "type": "speaker", "speaker": null, "score": 0.1, "best": "Sam",
+      "scores": { "Sam": 0.1 }, "voiced": 2.5, "t": 1750000000.5
+    },
+    "quiet": { "type": "speaker", "speaker": null, "score": 0.0, "voiced": 0.1, "t": 1750000001.0 },
+    "noProfiles": {
+      "type": "speaker", "speaker": null, "score": 0.0, "voiced": 2.5, "t": 1750000001.5,
+      "no_profiles": true
+    },
+    "conversationEnd": { "type": "speaker", "speaker": null, "score": 0.0, "voiced": 0.0, "t": 1750000002.0 }
+  }
+}
