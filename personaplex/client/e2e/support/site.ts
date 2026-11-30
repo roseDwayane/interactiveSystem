@@ -1,7 +1,9 @@
-/* The only address the tests may talk to. The mocks, the network blocking and the NetLog check
-   all compare with this exact host and port, so another local service counts as external. */
-export const APP_HOST = "127.0.0.1:8997";
+/* The only addresses the tests may talk to. Each test allows one of them: the mocks, the network
+   blocking and the NetLog check compare with its exact host and port, so another local service
+   counts as external. */
 export const APP_PORT = 8997;
+export const APP_HOST = `127.0.0.1:${APP_PORT}`;
+export const HARNESS_PORT = 8996;
+export const HARNESS_HOST = `127.0.0.1:${HARNESS_PORT}`;
 
-export const isApp = (url: URL) => url.host === APP_HOST;
-export const isAppPath = (url: URL, pathname: string) => isApp(url) && url.pathname === pathname;
+export const isAppPath = (url: URL, pathname: string) => url.host === APP_HOST && url.pathname === pathname;

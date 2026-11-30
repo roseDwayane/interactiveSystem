@@ -1,0 +1,467 @@
+{
+  "recordedFrom": {
+    "label": "lint-fixed shell",
+    "commit": "5986f8cea96855e315e29f58aba92c738d7068fd",
+    "nexusShellBlob": "156e4138a26a514ff2bfd80dc895ed34d4a2d68c",
+    "baseline": "34f6322bd8b29d6756b223bb25d407872d1e0a34",
+    "changedSinceBaseline": [
+      {
+        "file": "personaplex/client/src/tracking/gestures.ts",
+        "blob": "d814a0d4432dd2f2a1f7074e40af593b092a4e52"
+      }
+    ]
+  },
+  "cards": [
+    {
+      "id": "M-10",
+      "status": "NOMINAL",
+      "phase": "PHASE 1",
+      "icon": "system",
+      "title": "SYSTEM",
+      "summary": "Apple GPU. Render path stable, spatial lock engaged.",
+      "telemetry": [
+        20,
+        24,
+        22,
+        30,
+        28,
+        34,
+        33,
+        40,
+        38,
+        36,
+        44,
+        42,
+        48,
+        46,
+        52,
+        50,
+        58,
+        54,
+        60,
+        57
+      ],
+      "stats": [
+        [
+          "FRAME",
+          "16"
+        ],
+        [
+          "LOAD",
+          "28%"
+        ]
+      ],
+      "foot": [
+        "FOCUSED SYSTEM",
+        "OPENED SYSTEM"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · SYSTEM",
+        "sub": "RENDER PATH <span>vs</span> SPATIAL LOCK",
+        "run": "2026-010",
+        "system": "NEXUS-CORE"
+      }
+    },
+    {
+      "id": "M-01",
+      "status": "ONLINE",
+      "phase": "PHASE 3",
+      "icon": "social",
+      "title": "SOCIAL",
+      "summary": "70K reach · 12K interactions · 6.1% engagement · +54% growth in 30d.",
+      "telemetry": [
+        10,
+        12,
+        14,
+        13,
+        18,
+        20,
+        24,
+        26,
+        30,
+        34,
+        38,
+        40,
+        44,
+        50,
+        54,
+        60,
+        66,
+        70,
+        76,
+        80
+      ],
+      "stats": [
+        [
+          "FOLLOWERS",
+          "16K"
+        ],
+        [
+          "30D",
+          "+5.5K"
+        ]
+      ],
+      "foot": [
+        "FOCUSED SOCIAL",
+        "OPENED SOCIAL"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · SOCIAL",
+        "sub": "REACH <span>vs</span> ENGAGEMENT",
+        "run": "2026-001",
+        "system": "SOCIAL-AGENT"
+      }
+    },
+    {
+      "id": "M-02",
+      "status": "MARKET CLOSED",
+      "phase": "PHASE 2",
+      "icon": "markets",
+      "title": "MARKETS",
+      "summary": "Portfolio +65.80% all time. AMD leading at +272.94%.",
+      "telemetry": [
+        30,
+        32,
+        28,
+        36,
+        40,
+        38,
+        46,
+        44,
+        52,
+        48,
+        56,
+        60,
+        58,
+        66,
+        64,
+        72,
+        70,
+        78,
+        84,
+        82
+      ],
+      "stats": [
+        [
+          "VALUE",
+          "$8.1K"
+        ],
+        [
+          "DAY",
+          "+1.33%"
+        ]
+      ],
+      "foot": [
+        "FOCUSED MARKETS",
+        "OPENED MARKETS"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · MARKETS",
+        "sub": "PORTFOLIO <span>vs</span> BENCHMARK",
+        "run": "2026-002",
+        "system": "MARKET-LLM"
+      }
+    },
+    {
+      "id": "M-03",
+      "status": "NOMINAL",
+      "phase": "PHASE 2",
+      "icon": "projects",
+      "title": "PROJECTS",
+      "summary": "AI Content Agent Dashboard — Instagram intelligence, 6 AI agents, and a Telegram bot.",
+      "telemetry": [
+        40,
+        42,
+        38,
+        44,
+        50,
+        46,
+        52,
+        48,
+        56,
+        54,
+        60,
+        58,
+        64,
+        62,
+        66,
+        70,
+        68,
+        72,
+        76,
+        74
+      ],
+      "stats": [
+        [
+          "ACTIVE",
+          "08"
+        ],
+        [
+          "ISSUES",
+          "0"
+        ]
+      ],
+      "foot": [
+        "FOCUSED PROJECTS",
+        "OPENED PROJECTS"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · PROJECTS",
+        "sub": "CLOSED-LOOP DISCOVERY <span>vs</span> SACCHAROMYCES CEREVISIAE",
+        "run": "2026-041",
+        "system": "EVE-LLM"
+      }
+    },
+    {
+      "id": "M-04",
+      "status": "PARTLY CLOUDY",
+      "phase": "PHASE 2",
+      "icon": "weather",
+      "title": "WEATHER",
+      "summary": "Partly cloudy, feels like 29°, 71% humidity.",
+      "telemetry": [
+        60,
+        58,
+        56,
+        52,
+        50,
+        46,
+        44,
+        40,
+        42,
+        38,
+        36,
+        40,
+        44,
+        48,
+        52,
+        56,
+        58,
+        62,
+        66,
+        64
+      ],
+      "stats": [
+        [
+          "TEMP",
+          "27°"
+        ],
+        [
+          "WIND",
+          "15KM/H"
+        ]
+      ],
+      "foot": [
+        "FOCUSED WEATHER",
+        "OPENED WEATHER"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · WEATHER",
+        "sub": "FORECAST <span>vs</span> OBSERVED",
+        "run": "2026-004",
+        "system": "WX-MODEL"
+      }
+    },
+    {
+      "id": "M-07",
+      "status": "SYNC",
+      "phase": "PHASE 3",
+      "icon": "cognition",
+      "title": "COGNITION",
+      "summary": "Reasoning core — reserved for Phase 3 activation.",
+      "telemetry": [
+        50,
+        50,
+        52,
+        50,
+        51,
+        50,
+        49,
+        50,
+        52,
+        50,
+        50,
+        51,
+        50,
+        49,
+        50,
+        50,
+        52,
+        50,
+        50,
+        51
+      ],
+      "stats": [
+        [
+          "STATUS",
+          "STANDBY"
+        ],
+        [
+          "TIER",
+          "03"
+        ]
+      ],
+      "foot": [
+        "FOCUSED COGNITION",
+        "OPENED COGNITION"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · COGNITION",
+        "sub": "REASONING CORE <span>vs</span> BASELINE",
+        "run": "2026-007",
+        "system": "COG-CORE"
+      }
+    },
+    {
+      "id": "M-09",
+      "status": "FUSING",
+      "phase": "PHASE 3",
+      "icon": "hyperscan",
+      "title": "HYPERSCANNING",
+      "summary": "Dyadic interaction from gaze + EEG. Fuzzy fusion 90.0% vs gaze 68.8% / EEG 78.8%, 92 windows recovered.",
+      "telemetry": [
+        50,
+        46,
+        55,
+        62,
+        70,
+        74,
+        68,
+        76,
+        58,
+        50,
+        42,
+        36,
+        30,
+        26,
+        34,
+        28,
+        40,
+        48,
+        38,
+        46
+      ],
+      "stats": [
+        [
+          "PAIRS",
+          "40"
+        ],
+        [
+          "FUSED",
+          "90.0%"
+        ]
+      ],
+      "foot": [
+        "FOCUSED HYPERSCANNING",
+        "OPENED HYPERSCANNING"
+      ],
+      "dash": {
+        "kind": "hyperscan",
+        "eyebrow": "PLATE · HYPERSCANNING",
+        "sub": "GAZE <span>vs</span> EEG · FUZZY FUSION",
+        "run": "SYNTH-01",
+        "system": "FUZZY-GATE"
+      }
+    },
+    {
+      "id": "M-08",
+      "status": "ONLINE",
+      "phase": "PHASE 2",
+      "icon": "intel",
+      "title": "INTEL",
+      "summary": "F1 in Texas: the American race that fans love to attend.",
+      "telemetry": [
+        20,
+        22,
+        60,
+        30,
+        24,
+        26,
+        70,
+        34,
+        28,
+        30,
+        80,
+        38,
+        30,
+        32,
+        66,
+        36,
+        30,
+        34,
+        72,
+        40
+      ],
+      "stats": [
+        [
+          "STORIES",
+          "24"
+        ],
+        [
+          "FEEDS",
+          "4"
+        ]
+      ],
+      "foot": [
+        "FOCUSED INTEL",
+        "OPENED INTEL"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · INTEL",
+        "sub": "FEEDS <span>vs</span> SIGNAL",
+        "run": "2026-008",
+        "system": "INTEL-FEED"
+      }
+    },
+    {
+      "id": "M-05",
+      "status": "ONLINE",
+      "phase": "PHASE 1",
+      "icon": "audio",
+      "title": "AUDIO",
+      "summary": "Spotify linked. Lo-fi focus set queued for the evening.",
+      "telemetry": [
+        30,
+        60,
+        40,
+        70,
+        36,
+        64,
+        44,
+        76,
+        40,
+        68,
+        34,
+        62,
+        46,
+        74,
+        38,
+        66,
+        42,
+        70,
+        36,
+        60
+      ],
+      "stats": [
+        [
+          "QUEUE",
+          "12"
+        ],
+        [
+          "LEVEL",
+          "-6dB"
+        ]
+      ],
+      "foot": [
+        "FOCUSED AUDIO",
+        "OPENED AUDIO"
+      ],
+      "dash": {
+        "eyebrow": "PLATE · AUDIO",
+        "sub": "QUEUE <span>vs</span> LEVEL",
+        "run": "2026-005",
+        "system": "AUDIO-LINK"
+      }
+    }
+  ]
+}

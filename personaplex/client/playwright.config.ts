@@ -2,9 +2,17 @@
    node_modules/.cache/nexus-e2e. Only static files are served: never `vite dev` or
    `vite preview`, whose proxy would forward /api to whatever .env.local points at. */
 import { defineConfig } from "@playwright/test";
-import { APP_HOST, APP_PORT } from "./e2e/support/site";
+import { APP_HOST, APP_PORT, HARNESS_PORT } from "./e2e/support/site";
 
 const CACHE = "node_modules/.cache/nexus-e2e";
+
+const serve = (port: number, folder: string) => ({
+  command: `python3 -m http.server ${port} --bind 127.0.0.1 --directory ${CACHE}/${folder}`,
+  url: `http://127.0.0.1:${port}/index.html`,
+  reuseExistingServer: false,
+  stdout: "ignore" as const,
+  stderr: "ignore" as const,
+});
 
 export default defineConfig({
   testDir: "./e2e",
@@ -37,11 +45,5 @@ export default defineConfig({
       ],
     },
   },
-  webServer: {
-    command: `python3 -m http.server ${APP_PORT} --bind 127.0.0.1 --directory ${CACHE}/app`,
-    url: `http://${APP_HOST}/index.html`,
-    reuseExistingServer: false,
-    stdout: "ignore",
-    stderr: "ignore",
-  },
+  webServer: [serve(APP_PORT, "app"), serve(HARNESS_PORT, "harness")],
 });

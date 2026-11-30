@@ -1,0 +1,19 @@
+/* The exact HTML of all nine World cards, compared with a recording of the product. This test only
+   reads the recording. The HTML is the card face: the text for the dashboard is not part of it. */
+import { expect, test } from "vitest";
+import recorded from "../../e2e/fixtures/cardHtml.json";
+import { CARDS } from "./cards";
+import { cardHTML } from "./cards";
+
+test("there are nine recorded cards", () => {
+  expect(recorded.cards.length).toBe(9);
+});
+
+test("the titles are the same, in the same order", () => {
+  expect(CARDS.map((card) => card.title)).toEqual(recorded.cards.map((card) => card.title));
+});
+
+// one case for each recorded card; the test above notices a card that was added or removed
+test.each(recorded.cards.map((card, i) => [card.title, i] as const))("%s has the same HTML", (_title, i) => {
+  expect(cardHTML(CARDS[i])).toBe(recorded.cards[i].html);
+});

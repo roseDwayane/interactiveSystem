@@ -11,7 +11,7 @@ import { MockChat } from "./support/mockChat";
 import { MockSpeaker } from "./support/mockSpeaker";
 import { outside, parseNetLog, readNetLog } from "./support/netLog";
 import { blockExternal } from "./support/network";
-import { APP_HOST, APP_PORT, isApp } from "./support/site";
+import { APP_HOST, APP_PORT, HARNESS_HOST } from "./support/site";
 
 const FONTS = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
 
@@ -60,7 +60,7 @@ test("START asks other hosts only for Google Fonts, and every such request is bl
   const requests: Request[] = [];
   context.on("request", (request) => {
     const url = new URL(request.url());
-    if (/^https?:$/.test(url.protocol) && !isApp(url)) requests.push(request);
+    if (/^https?:$/.test(url.protocol) && url.host !== APP_HOST) requests.push(request);
   });
 
   const network = await runStartFlow(page);
@@ -209,8 +209,8 @@ test("the mocks answer only for the test site", async ({ page, context }) => {
   await speaker.delivered();
   expect(network.unexpected).toEqual([]);
 
-  // the same paths on another host, and on another port of this machine
-  for (const host of ["blocked.invalid", "127.0.0.1:1"]) {
+  // the same paths on another host, on another port, and on the recording page's site
+  for (const host of ["blocked.invalid", "127.0.0.1:1", HARNESS_HOST]) {
     await page.evaluate(async (h) => {
       for (const path of ["/api/chat", "/api/speaker"]) {
         await new Promise<void>((done) => {
@@ -223,6 +223,7 @@ test("the mocks answer only for the test site", async ({ page, context }) => {
   expect(network.unexpected).toEqual([
     "ws://blocked.invalid", "ws://blocked.invalid", "http://blocked.invalid",
     "ws://127.0.0.1:1", "ws://127.0.0.1:1", "http://127.0.0.1:1",
+    `ws://${HARNESS_HOST}`, `ws://${HARNESS_HOST}`, `http://${HARNESS_HOST}`,
   ]);
   expect(chat.connections).toHaveLength(0);
 });

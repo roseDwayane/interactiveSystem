@@ -36,7 +36,11 @@ profile_stamp() {
 missing() { echo "missing $1 — $2"; exit 1; }
 
 typecheck() {
-  "$CLIENT/node_modules/.bin/tsc" --noEmit -p . && "$CLIENT/node_modules/.bin/tsc" --noEmit -p e2e/tsconfig.json
+  local project result=0
+  for project in . e2e/tsconfig.json e2e/harness/tsconfig.json; do
+    "$CLIENT/node_modules/.bin/tsc" --noEmit -p "$project" || result=1
+  done
+  return "$result"
 }
 lint() {
   ESLINT_USE_FLAT_CONFIG=true "$CLIENT/node_modules/.bin/eslint" --max-warnings 0 \
@@ -113,6 +117,7 @@ e2e() {
   local before after dir status=0
   before="$(profile_stamp)"
   NODE_ENV=production "$bin/vite" build --config e2e/vite.config.ts --outDir "$cache/app" --emptyOutDir --logLevel warn \
+    && NODE_ENV=production "$bin/vite" build --config e2e/harness/vite.config.ts --outDir "$cache/harness" --emptyOutDir --logLevel warn \
     || { echo "e2e: FAILED (the build failed)"; return 1; }
   # The variables would start Playwright's watch mode or use a browser on another machine.
   dir="$(mktemp -d)"
