@@ -49,7 +49,7 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `nexus.sh` | 啟動器：build / local / remote / ui |
+| `nexus.sh` | 啟動器：build / local / remote / ui；檢查：check / e2e |
 | `personaplex/client/src/nexus/NexusShell.tsx` | 外殼：模式狀態機、意圖路由、身份閘門、鍵盤 |
 | `personaplex/client/src/nexus/intents.ts` | 中英文指令 → 意圖；模型確認句的嚴格比對；卡片別名 |
 | `personaplex/client/src/nexus/speech.ts` | Web Speech API 封裝（自動重啟、離線退避） |
@@ -61,8 +61,39 @@
 | `personaplex/client/src/world/` | World 移植：`world.ts`（含 open 動畫、頭部視差）、`cards.ts`、`world.css` |
 | `personaplex/client/src/dashboard/` | Assistant 移植：`dashboard.ts`（pause / next / prev / setHeader）、`scene.ts`、`dashboard.css` |
 | `personaplex/personaplex_mlx/speaker_service.py` | 聲紋服務（從 remote_proxy 抽出），`server.py` 與 `remote_proxy.py` 共用 |
+| `personaplex/client/eslint-layers.js` | 分層規則：內層不得 import 外層，也不得使用瀏覽器功能 |
+| `personaplex/client/e2e/`、`personaplex/client/tests/` | 瀏覽器測試（Playwright）；分層規則的測試 |
+| `personaplex/personaplex_mlx/tests/` | 聲紋服務的測試（pytest，使用假模型） |
 
 原本三個獨立資料夾（`World_Cards`、`Closed_Loop_Discovery`、`Head_Hand_Tracking`）保留不動，仍可各自 `python3 -m http.server` 單獨看。
+
+## 檢查
+
+修改程式後執行：
+
+```bash
+./nexus.sh check              # 型別檢查、lint、Vitest、pytest；最後一行必須是 check: 4/4 passed
+./nexus.sh e2e                # 重新建置並執行所有瀏覽器測試；最後一行必須是 e2e: passed
+./nexus.sh e2e navigation     # 只跑部分測試；就算全部通過，也不算完整通過（exit code 是 2）
+```
+
+- `check` 某一項失敗時，仍會執行其他項目。只要有一項失敗或缺少工具，整體就算失敗。
+- `e2e` 每次都從目前的原始碼建置，不會使用或修改 `client/dist`，也不讀取 `.env.local`。後面只能加測試檔名，不能加其他參數。測試使用 8997 埠；如果已被占用就會失敗。
+- 兩個指令都**不會自動安裝工具**，也不會使用真實的麥克風、鏡頭、模型或聲紋。測試前後會比較 `speakers.json` 的大小和修改時間，有變動就算失敗。
+- `e2e` 會阻擋對外連線，包括 Google Fonts，因此測試畫面會使用替代字型。
+- **已確認、尚未修正的問題**會標成「預期失敗」，不會讓檢查失敗：
+  - `e2e` 會在 `e2e/repro/` 的測試前顯示 ✘，但仍計入 `passed`。最後的 `Known bugs still present in the tests that ran` 會列出這次確認過的編號。
+  - pytest 顯示為 `x` 和 `xfailed`。
+  - 修好後要移除標記，並從清單刪除編號；只要標記還在，檢查就會失敗。清單在 `e2e/support/strictReporter.ts` 和 `personaplex_mlx/tests/conftest.py`。不在清單中的測試不能標成預期失敗；所有測試都不能跳過或重試。
+- 在六個 NEXUS 目錄新增檔案時，也要在 `client/eslint-layers.js` 登記它屬於哪一層，否則 `check` 會失敗。
+- 自動測試不能代替真人語音、鏡頭和真實模型的測試。
+
+第一次使用時，先安裝測試工具。這些檢查只在 Node 24.13.0 測試過；`client/.nvmrc` 指定的 20.12.2 **太舊，不符合 lint 工具的版本要求**：
+
+```bash
+cd personaplex/client && npm ci && ./node_modules/.bin/playwright install chromium
+cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requirements-dev.txt
+```
 
 ## 調整
 

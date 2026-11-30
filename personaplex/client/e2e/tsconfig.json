@@ -4,5 +4,5 @@
     "types": ["node"],
     "allowImportingTsExtensions": false
   },
-  "include": [".", "../playwright.config.ts"]
+  "include": [".", "../playwright.config.ts", "../vitest.config.ts", "../vite.config.ts"]
 }

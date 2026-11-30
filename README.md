@@ -8,7 +8,7 @@ Full walkthrough (Traditional Chinese): **[HOW_TO_RUN.md](HOW_TO_RUN.md)**
 
 | Path | What it is |
 |---|---|
-| `nexus.sh` | Launcher: `build` / `local` / `remote` / `ui` |
+| `nexus.sh` | Launcher: `build` / `local` / `remote` / `ui`, and the checks: `check` / `e2e` |
 | `personaplex/` | PersonaPlex (Moshi-based) voice model, MLX port (`personaplex_mlx/`), and the integrated NEXUS web client (`client/src/nexus/`) |
 | `Humanoid_Particle_Shader/` | Prototype: particle humanoid (Embodied mode) |
 | `World_Cards/` | Prototype: holographic card carousel (World mode) |
@@ -27,6 +27,15 @@ Each prototype folder has its own `how2run.md`.
 ./nexus.sh ui             # UI only, no voice backend
 # open http://localhost:8998
 ```
+
+## Checks
+
+```bash
+./nexus.sh check          # type check, lint, Vitest and pytest; must end with "check: 4/4 passed"
+./nexus.sh e2e            # build the current source and run all browser tests; must end with "e2e: passed"
+```
+
+Neither command installs anything or uses a real microphone, camera, model or voiceprint. Both fail if a tool is missing. Only Node 24.13.0 has been tested, and the version in `client/.nvmrc` is too old for the lint tools; see [HOW_TO_RUN.md](HOW_TO_RUN.md#檢查) for setup.
 
 ## Not in git (download / generate locally)
 

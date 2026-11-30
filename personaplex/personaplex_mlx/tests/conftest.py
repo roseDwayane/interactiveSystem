@@ -85,6 +85,35 @@ def run_stays_isolated():
     assert not loaded, f"model packages were imported: {sorted(loaded)}"
 
 
+# The only tests that may be expected to fail, by the reason given in their xfail mark.
+KNOWN_BUGS = {"B4": "test_a_result_is_not_replayed_after_its_conversation_has_ended"}
+
+
+def is_known_bug(item):
+    """Strict, so that a fixed bug fails the run until its mark is removed, and only for the
+    failure of the target check."""
+    marks = [mark.kwargs for mark in item.iter_markers("xfail")]
+    return (len(marks) == 1 and KNOWN_BUGS.get(marks[0].get("reason")) == item.name
+            and marks[0].get("strict") is True
+            and getattr(marks[0].get("raises"), "__name__", None) == "TargetMismatch")
+
+
+finished = 0
+
+
+def pytest_runtest_logfinish():
+    global finished
+    finished += 1
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Tells nexus.sh that every collected test ran to its end and none failed, because a test
+    that ends the process, or stops pytest, can still leave an exit code of 0."""
+    marker = os.environ.get("NEXUS_TESTS_FINISHED")
+    if marker and exitstatus == 0 and session.testsfailed == 0 and 0 < session.testscollected == finished:
+        Path(marker).write_text(f"{finished}\n")
+
+
 def skip_to_failure(report):
     reason = report.longrepr[-1] if isinstance(report.longrepr, tuple) else report.longrepr
     vars(report).pop("wasxfail", None)  # pytest would leave a report with this out of the exit code
@@ -95,7 +124,11 @@ def skip_to_failure(report):
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_makereport(item, call):
     report = yield
-    if report.skipped:
+    if (hasattr(report, "wasxfail") or item.get_closest_marker("xfail")) and not is_known_bug(item):
+        vars(report).pop("wasxfail", None)
+        report.outcome = "failed"
+        report.longrepr = "Only a known bug listed in conftest.py may be expected to fail, with a strict mark"
+    elif report.skipped:
         # pytest also reports an expected failure as skipped. That is fine only if the test body
         # ran until it failed, so not for pytest.xfail(), run=False or a failing fixture.
         stopped_early = report.when != "call" or isinstance(call.excinfo.value, pytest.xfail.Exception)

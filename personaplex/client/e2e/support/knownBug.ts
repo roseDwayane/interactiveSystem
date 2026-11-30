@@ -10,6 +10,8 @@ import type { MockChat } from "./mockChat";
     exactly the recorded wrong one, so a different failure cannot pass as this bug. */
 export function knownBug<T>(id: string, observed: T, wrong: T) {
   expect<unknown>(observed, `${id}: not the recorded wrong result`).toEqual(wrong);
+  // strictReporter.ts accepts an expected failure only with this proof that the result was compared
+  test.info().annotations.push({ type: "known-bug", description: id });
   test.fail(true, id);
 }
 
