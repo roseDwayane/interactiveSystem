@@ -22,7 +22,7 @@ export function createGestures(h: GestureHandlers = {}) {
   function setMode(m: GestureMode) {
     if (g.mode === m) return;
     const prev = g.mode; g.mode = m;
-    h.onModeChange && h.onModeChange(m, prev);
+    h.onModeChange?.(m, prev);
   }
 
   function update(state: TrackerState) {
@@ -40,7 +40,7 @@ export function createGestures(h: GestureHandlers = {}) {
       if (!zoom) { zoom = { d0: Math.max(d, 1e-3), last: d }; drag = null; setMode("zoom"); }
       const scale = d / zoom.d0, delta = d - zoom.last;
       zoom.last = d;
-      h.onZoom && h.onZoom({ scale, delta, distance: d });
+      h.onZoom?.({ scale, delta, distance: d });
       return;
     }
     if (zoom) { zoom = null; setMode("idle"); }
@@ -55,13 +55,13 @@ export function createGestures(h: GestureHandlers = {}) {
       const dx = p.pinch.x - drag.lx, dy = p.pinch.y - drag.ly;
       drag.lx = p.pinch.x; drag.ly = p.pinch.y;
       drag.moved = Math.max(drag.moved, Math.hypot(p.pinch.x - drag.sx, p.pinch.y - drag.sy));
-      if (Math.abs(dx) > DEADZONE || Math.abs(dy) > DEADZONE) h.onRotate && h.onRotate({ dx, dy, x: p.pinch.x, y: p.pinch.y });
+      if (Math.abs(dx) > DEADZONE || Math.abs(dy) > DEADZONE) h.onRotate?.({ dx, dy, x: p.pinch.x, y: p.pinch.y });
       return;
     }
 
     if (drag) {
       const held = performance.now() - drag.t0;
-      if (held < TAP_MAX_MS && drag.moved < TAP_MAX_MOVE) h.onSelect && h.onSelect({ x: drag.sx, y: drag.sy, label: drag.label });
+      if (held < TAP_MAX_MS && drag.moved < TAP_MAX_MOVE) h.onSelect?.({ x: drag.sx, y: drag.sy, label: drag.label });
       drag = null;
       setMode("idle");
     }
