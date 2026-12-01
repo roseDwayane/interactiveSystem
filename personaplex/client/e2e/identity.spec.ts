@@ -2,8 +2,9 @@
    service, on the real page. The expected values were observed before the shell was refactored,
    including behaviour that is thought to be wrong. Only a fix may change those it is about; the
    fixes so far are for B4 (only new results from after START count), B5 (a result that names nobody
-   clears the count), B6 (only the service has a threshold) and B3 (a user the page makes a guest
-   gets the guest prompt too). Guests also keep a prompt they chose. */
+   clears the count), B6 (only the service has a threshold), B3 (a user the page makes a guest gets
+   the guest prompt too) and B8 (the page makes nobody a guest before START). Guests also keep a
+   prompt they chose. */
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Intent, IntentSource, NexusState } from "../src/nexus/types";
 import { nexusState, openHome, pressStart } from "./support/app";
@@ -57,6 +58,10 @@ const AS_GUEST_AFTER_START = {
 const NO_SERVICE = {
   ...MADE_GUEST, connections: [closed(GATE), open(GUEST)],
   log: [STARTED, "GATE · NO SPEAKER SERVICE · GUEST ACCESS", RECONNECTING],
+};
+/* START asks to reconnect before the first conversation is made, so there is only one connection. */
+const AS_GUEST_AT_START = {
+  ...MADE_GUEST, connections: [open(GUEST)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", RECONNECTING, STARTED],
 };
 
 /* When a conversation ends, the page passes its recording to webm-duration-fix, which sometimes
@@ -132,8 +137,7 @@ async function start(page: Page) {
 }
 
 /* Later fixes do not treat the two prompts the same, so each has all its own expected values, even
-   those that are the same today. `box` is the prompt box before START; with no profiles, it is the
-   box before the custom prompt is typed. */
+   those that are the same today. `box` is the prompt box before START. */
 const WITH_PROMPT = [
   {
     name: "the default prompt",
@@ -146,11 +150,7 @@ const WITH_PROMPT = [
     guestAfterStart: {
       ...CHOSE_GUEST, connections: [closed(GATE), open(GUEST)], log: [STARTED, "GATE · GUEST ACCESS !", RECONNECTING],
     },
-    noProfiles: {
-      beforeStart: { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] },
-      box: GUEST,
-      afterStart: { ...MADE_GUEST, connections: [open(GUEST)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] },
-    },
+    noProfiles: AS_GUEST_AT_START,
     heardBeforeStart: {
       beforeStart: { ...UNKNOWN, connections: [], log: [] },
       box: GATE,
@@ -169,9 +169,7 @@ const WITH_PROMPT = [
       ...CHOSE_GUEST, connections: [open(CUSTOM)], log: [STARTED, "GATE · GUEST ACCESS !"],
     },
     noProfiles: {
-      beforeStart: { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] },
-      box: GUEST,
-      afterStart: { ...MADE_GUEST, connections: [open(CUSTOM)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] },
+      ...MADE_GUEST, connections: [open(CUSTOM)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED],
     },
     heardBeforeStart: {
       beforeStart: { ...UNKNOWN, connections: [], log: [] },
@@ -214,11 +212,12 @@ for (const { name, prompt, guestBeforeStart, guestAfterStart, noProfiles, heardB
       const speaker = await MockSpeaker.install(page, { profiles: [] });
       await openHome(page);
       await speaker.delivered();
-      await check(page, chat, noProfiles.beforeStart);
+      await choosePrompt(page, prompt);
+      await check(page, chat, { ...UNKNOWN, connections: [], log: [] });
+      await expect(promptBox(page)).toHaveValue(prompt);
 
-      await choosePrompt(page, prompt, noProfiles.box);
       await start(page);
-      await check(page, chat, noProfiles.afterStart);
+      await check(page, chat, noProfiles);
     });
 
     // repro/b4.spec.ts sends one old result and then a status. Here two new results arrive, and the
@@ -287,17 +286,15 @@ test("one result for Sam before START and one after it do not verify Sam, but th
   expect((await socketCounts(page, "/api/speaker")).map((socket) => [socket.opened, socket.received, socket.closed])).toEqual([[1, 4, 0]]);
 });
 
-test("removing the last voice profile makes an unknown user a guest", async ({ page, chat }) => {
+test("removing the last voice profile before START makes the user a guest only at START", async ({ page, chat }) => {
   const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
   await openHome(page);
   await speaker.delivered();
   await check(page, chat, { ...UNKNOWN, connections: [], log: [] });
   await speaker.setProfiles([]);
-  await check(page, chat, { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] });
+  await check(page, chat, { ...UNKNOWN, connections: [], log: [] });
   await start(page);
-  await check(page, chat, {
-    ...MADE_GUEST, connections: [open(GUEST)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED],
-  });
+  await check(page, chat, AS_GUEST_AT_START);
 });
 
 /* The default prompt is covered by repro/b3.spec.ts. This uses the normal clock, so the wait may
@@ -507,33 +504,33 @@ heard("G does nothing once Sam is verified", async ({ page, chat, hear }) => {
   await check(page, chat, asSam);
 });
 
-/* G is reported, but the page has already made the user a guest. */
-test.describe("G does nothing once having no voice profiles has made the user a guest", () => {
+test.describe("G without voice profiles", () => {
   const pressG = async (page: Page) => {
     await page.keyboard.press("g");
     expect((await nexusState(page)).lastCommand, "the key must arrive").toMatchObject({ source: "key", text: "g → GUEST MODE" });
   };
 
-  test("before START", async ({ page, chat }) => {
+  test("before START, it still chooses guest", async ({ page, chat }) => {
     const speaker = await MockSpeaker.install(page, { profiles: [] });
     await openHome(page);
     await speaker.delivered();
-    const asGuest = { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] };
-    await check(page, chat, asGuest);
+    await check(page, chat, { ...UNKNOWN, connections: [], log: [] });
     await pressG(page);
-    await check(page, chat, asGuest);
+    await check(page, chat, { ...CHOSE_GUEST, connections: [], log: ["GATE · GUEST ACCESS !"] });
     await expect(promptBox(page)).toHaveValue(GUEST);
+    await start(page);
+    await check(page, chat, { ...CHOSE_GUEST, connections: [open(GUEST)], log: ["GATE · GUEST ACCESS !", STARTED] });
   });
 
-  test("after START", async ({ page, chat }) => {
+  // G is reported, but the page has already made the user a guest
+  test("after START, it does nothing", async ({ page, chat }) => {
     const speaker = await MockSpeaker.install(page, { profiles: [] });
     await openHome(page);
     await speaker.delivered();
     await start(page);
-    const asGuest = { ...MADE_GUEST, connections: [open(GUEST)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] };
-    await check(page, chat, asGuest);
+    await check(page, chat, AS_GUEST_AT_START);
     await pressG(page);
-    await check(page, chat, asGuest);
+    await check(page, chat, AS_GUEST_AT_START);
   });
 });
 
@@ -1031,6 +1028,25 @@ waiting("a service that was available before START, but closes during the wait, 
   expect(await clock.seen()).toEqual(["guest", "ends at 6000"]);
   await clock.resume();
   await check(page, chat, NO_SERVICE);
+});
+
+/* The service sends nothing after START, and the page's clock stands still. */
+waiting("a ready service without profiles at START makes the user a guest at once, without a wait", async ({ page, chat, service, clock }) => {
+  await service.open();
+  await service.status({ ready: true, profiles: [] });
+  await update(page);
+  await clock.pass(7000);
+  expect(await clock.seen()).toEqual(["unknown"]);
+  const { received } = (await socketCounts(page, "/api/speaker"))[0];
+
+  await start(page);
+  expect(await clock.seen()).toEqual(["guest"]);
+  expect((await socketCounts(page, "/api/speaker"))[0].received).toBe(received);
+  await update(page);
+  await clock.pass(6000);
+  expect(await clock.seen()).toEqual(["guest"]);
+  await clock.resume();
+  await check(page, chat, AS_GUEST_AT_START);
 });
 
 waiting("a service without profiles that answers during the wait makes the user a guest", async ({ page, chat, service, clock }) => {

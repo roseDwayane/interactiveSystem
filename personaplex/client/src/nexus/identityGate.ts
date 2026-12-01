@@ -18,6 +18,9 @@ export type IdentityGatePorts = {
   scheduler: Scheduler;
 };
 
+/** The service is ready, but has nobody to recognise. */
+const hasNoProfiles = ({ available, ready, profiles }: SpeakerStatus) => available && ready && profiles.length === 0;
+
 export function createIdentityGate({ identity, speaker, session, voice, log, scheduler }: IdentityGatePorts) {
   const isUnknown = () => identity.get().identity.status === "unknown";
 
@@ -26,8 +29,8 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
     voice.reconnect();
   }
 
-  /** Every way to become a guest. Before START, the first conversation will use the new prompt, so
-      nothing has to reconnect. */
+  /** Every way to become a guest. Before START, only the user can choose it, and the first
+      conversation will use the new prompt, so nothing has to reconnect. */
   function makeGuest(method: "manual" | "none", text: string) {
     identity.save(becomeGuest(identity.get(), method));
     log.write("GATE", text, method === "manual");
@@ -44,12 +47,14 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
          another. It is not cleared when the wait ends, so only a service can allow a new one. */
       let timer: TimerHandle | null = null;
 
-      const stopSpeaker = speaker.subscribe(({ available, ready, profiles, evidence }: SpeakerStatus) => {
+      const stopSpeaker = speaker.subscribe((status: SpeakerStatus) => {
+        const { available, evidence } = status;
         if (evidence) identity.save(updateScore(identity.get(), evidence.speaker, evidence.score));
         if (!isUnknown() || !available) return;
         if (timer !== null) { scheduler.cancel(timer); timer = null; }
 
-        if (ready && profiles.length === 0) {
+        // before START, someone may still enrol
+        if (session.booted() && hasNoProfiles(status)) {
           makeGuest("none", "NO VOICE PROFILES · GUEST ACCESS");
           return;
         }
@@ -57,14 +62,19 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
         if (!evidence) return;
         const next = countEvidence(identity.get(), evidence, session.booted());
         identity.save(next);
-        const { status, name, score } = next.identity;
-        if (status !== "verified" || name === null) return;
+        const { name, score } = next.identity;
+        if (next.identity.status !== "verified" || name === null) return;
         log.write("GATE", `IDENTITY LOCKED · ${name.toUpperCase()} ${score.toFixed(2)}`, true);
         reconnectWith(nexusOperatorPrompt(name));
       });
 
       const stopSession = session.onChange(() => {
         if (!session.booted() || timer !== null || !isUnknown()) return;
+        // at START, when the service may send nothing new
+        if (hasNoProfiles(speaker.get())) {
+          makeGuest("none", "NO VOICE PROFILES · GUEST ACCESS");
+          return;
+        }
         timer = scheduler.schedule(() => {
           if (speaker.get().available || !isUnknown()) return;
           makeGuest("none", "NO SPEAKER SERVICE · GUEST ACCESS");

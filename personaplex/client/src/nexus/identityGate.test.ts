@@ -224,48 +224,107 @@ describe("the speaker service's results", () => {
 });
 
 describe("no voice profiles", () => {
-  test("make the user a guest at once, even before START (B8), with the guest prompt but no reconnect", () => {
-    expect(setUp({ ...READY, profiles: [] }).seen()).toEqual([...NO_PROFILES, "setPrompt: guest"]);
-  });
+  const NONE = { ...READY, profiles: [] };
+  const AS_GUEST = [...NO_PROFILES, "setPrompt: guest", "reconnect"];
 
-  test("count only once the service is ready", () => {
-    const { speaker, seen } = setUp({ available: true });
+  test("change nothing before START, whatever the service sends", () => {
+    const { session, speaker, scheduler, voice, seen, hear } = setUp(NONE);
+    speaker.set();
+    hear(null, 0.1);
+    for (const score of [0.6, 0.61]) hear("Sam", score);
+    for (const status of [{ ready: false }, NONE, { available: false }, NONE]) speaker.set(status);
+    session.update();
+    scheduler.pass(60_000);
     expect(seen()).toEqual([]);
-    speaker.set({ ready: true });
-    expect(seen()).toEqual([...NO_PROFILES, "setPrompt: guest"]);
+    expect(voice.prompt()).toBe(NEXUS_GATE_PROMPT);
   });
 
-  test("cancel a running wait first, and after START also reconnect", () => {
-    const { session, speaker, seen } = setUp({ available: true });
+  test("make the user a guest at START, once, without a new message or a wait", () => {
+    const { session, speaker, scheduler, seen } = setUp(NONE);
+    session.start();
+    expect(seen()).toEqual(AS_GUEST);
+    expect(scheduler.waiting()).toBe(0);
+    session.update();
+    speaker.set();
+    scheduler.pass(60_000);
+    expect(seen()).toEqual([]);
+  });
+
+  test("are those at START: someone who enrols before it can be verified", () => {
+    const { session, speaker, seen, hear } = setUp(NONE);
+    speaker.set({ profiles: ["Sam"] });
     session.start();
     expect(seen()).toEqual(["wait 6000"]);
-    speaker.set({ ready: true });
-    expect(seen()).toEqual(["cancel", ...NO_PROFILES, "setPrompt: guest", "reconnect"]);
+    hear("Sam", 0.6);
+    expect(seen()).toEqual(["cancel"]);
+    hear("Sam", 0.61);
+    expect(seen()).toEqual(verified("Sam", "0.61"));
+  });
+
+  test("are those at START: removing the last one before it makes the user a guest then", () => {
+    const { session, speaker, seen } = setUp(READY);
+    speaker.set({ profiles: [] });
+    expect(seen()).toEqual([]);
+    session.start();
+    expect(seen()).toEqual(AS_GUEST);
+  });
+
+  // closing clears the latest result, so only the gate can still know it when it is sent again
+  test("do not make a result from before START count, even when it is sent again after START", () => {
+    const { session, speaker, seen, hear, evidence } = setUp(NONE);
+    const before = evidence("Sam", 0.6);
+    speaker.set({ evidence: before });
+    speaker.set({ available: false, evidence: null });
+    session.start();
+    for (let i = 0; i < 2; i++) speaker.set({ ...READY, evidence: { ...before } });
+    hear("Sam", 0.61);
+    expect(seen()).toEqual(["wait 6000", "cancel"]);
+    hear("Sam", 0.62);
+    expect(seen()).toEqual(verified("Sam", "0.62"));
+  });
+
+  test.each<[string, Partial<SpeakerStatus>]>([
+    ["is still loading", { ready: false }], ["has closed", { available: false }],
+  ])("do not count at START if the service %s, so the wait starts", (_name, change) => {
+    const { session, speaker, seen } = setUp(NONE);
+    speaker.set(change);
+    session.start();
+    expect(seen()).toEqual(["wait 6000"]);
+    speaker.set(NONE);
+    expect(seen()).toEqual(["cancel", ...AS_GUEST]);
   });
 
   test("are checked before the latest result", () => {
-    const { speaker, seen, hear } = setUp(READY);
+    const { speaker, seen, hear, evidence } = setUpStarted();
     hear("Sam", 0.6);
-    speaker.set({ profiles: [] });
-    expect(seen()).toEqual([...NO_PROFILES, "setPrompt: guest"]);
+    speaker.set({ profiles: [], evidence: evidence("Sam", 0.61) });
+    expect(seen()).toEqual(AS_GUEST);
   });
 
-  test("keep any other prompt and do not reconnect, before or after START", () => {
+  test("keep any other prompt and do not reconnect, at START or after it", () => {
     for (const prompt of OTHER_PROMPTS) {
-      for (const started of [false, true]) {
-        const { session, speaker, voice, seen } = setUp(READY);
+      for (const atStart of [true, false]) {
+        const { session, speaker, voice, seen } = setUp(atStart ? NONE : READY);
         voice.type(prompt);
-        if (started) session.start();
-        seen();
+        session.start();
         speaker.set({ profiles: [] });
-        expect(seen()).toEqual([...(started ? ["cancel"] : []), ...NO_PROFILES]);
+        expect(seen()).toEqual([...(atStart ? [] : ["wait 6000", "cancel"]), ...NO_PROFILES]);
         expect(voice.prompt()).toBe(prompt);
       }
     }
   });
 
+  test("do not stop the user choosing to be a guest before START, which START does not change", () => {
+    const { gate, session, speaker, seen } = setUp(NONE);
+    gate.requestGuest();
+    expect(seen()).toEqual([...CHOSE_GUEST, "setPrompt: guest"]);
+    session.start();
+    speaker.set();
+    expect(seen()).toEqual([]);
+  });
+
   test("cannot be undone: neither results nor G change such a guest", () => {
-    const { gate, session, speaker, seen, hear } = setUp({ ...READY, profiles: [] });
+    const { gate, session, speaker, seen, hear } = setUp(NONE);
     session.start();
     seen();
     speaker.set({ profiles: ["Sam"] });

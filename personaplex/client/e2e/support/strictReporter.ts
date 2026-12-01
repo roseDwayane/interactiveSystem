@@ -7,9 +7,7 @@ import { join, relative } from "node:path";
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestStep } from "@playwright/test/reporter";
 
 /* Known bugs and the spec that reproduces each. Remove a bug here when its marker is removed. */
-const KNOWN_BUGS: Record<string, string> = {
-  B8: "b8.spec.ts",
-};
+const KNOWN_BUGS: Record<string, string> = {};
 
 const skippedStep = (step: TestStep): boolean =>
   step.annotations.some((a) => a.type === "skip" || a.type === "fixme") || step.steps.some(skippedStep);

@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { openHome, pressStart } from "../support/app";
 import { prepareBrowser } from "../support/browser";
-import { expectSpeakerMessages, knownBug, shownIdentity } from "../support/knownBug";
+import { expectSpeakerMessages, shownIdentity } from "../support/knownBug";
 import { MockChat } from "../support/mockChat";
 import { MockSpeaker } from "../support/mockSpeaker";
 import { blockExternal } from "../support/network";
@@ -60,9 +60,5 @@ test("the first person enrolled before START can be verified without a reload", 
     name: "Sam",
     reloaded: false,
   };
-  knownBug("B8", observed, {
-    beforeEnrolment: "guest", afterEnrolment: "guest", afterStart: "guest",
-    afterFirstResult: "guest", afterSecondResult: "guest", name: null, reloaded: false,
-  });
   expect(observed).toEqual(target);
 });
