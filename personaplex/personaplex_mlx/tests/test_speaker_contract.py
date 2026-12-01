@@ -63,8 +63,9 @@ def test_a_message_without_profiles_says_so(sent):
     assert SAMPLES["messages"]["noProfiles"]["no_profiles"] is True
 
 
-@pytest.mark.parametrize("kind", SAMPLES["messages"])
-def test_conversation_id_and_seq_are_not_sent_yet(sent, kind):
-    assert set(SAMPLES["story4Fields"]) == {"conversationId", "seq"}
-    assert sent[kind].keys().isdisjoint(SAMPLES["story4Fields"])
-    assert SAMPLES["messages"][kind].keys().isdisjoint(SAMPLES["story4Fields"])
+def test_every_speaker_message_says_which_conversation_it_is_from_and_is_numbered(sent):
+    results = [sent[kind] for kind in sent if kind != "status"]
+    assert len({message["conversationId"] for message in results}) == 1
+    assert results[0]["conversationId"]  # not empty
+    assert [message["seq"] for message in results] == [1, 2, 3, 4, 5]
+    assert sent["status"].keys().isdisjoint({"conversationId", "seq"})

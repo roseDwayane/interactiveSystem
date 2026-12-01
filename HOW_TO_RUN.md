@@ -192,7 +192,10 @@ python remote_proxy.py --remote https://personaplex.fixcollege.xyz --api-key 你
 也可以用 REST：`POST /api/speakers/enroll?name=Sam&rate=48000`，body 是 float32 PCM。
 
 **辨識中**：開口約 1.5 到 2 秒後出現名字並持續更新，安靜後變回 `—`，講話但沒人符合顯示 `UNKNOWN`。
-其他程式可以連 `ws://localhost:8998/api/speaker` 收 JSON（`{"type":"speaker","speaker":"Sam","score":0.62,...}`）。
+其他程式可以連 `ws://localhost:8998/api/speaker` 收 JSON（`{"type":"speaker","speaker":"Sam","score":0.62,...,"conversationId":"…","seq":7}`）。
+- 每次對話都有不同的 `conversationId`；同一個對話中的 `seq` 從 1 開始遞增。**兩者都相同，就是同一筆結果**，例如連線中斷後重送的結果。
+- 對話進行中加入，會先收到 `status`，如果已有結果，再收到最新一筆。對話結束時會先清除結果再通知，所以**之後加入的連線不會收到已結束對話的結果**。
+- 修改 `speaker_service.py` 後，**要重新啟動 `./nexus.sh local` 或 `remote` 才會生效**。
 
 限制：PersonaPlex 的 text prompt 連線時就固定了，模型本身不會因此知道是誰；要讓它用不同人設回應，
 得辨識到之後用該人的 prompt 重新連線。直連遠端（沒有 relay）時這個功能不會出現。

@@ -1,6 +1,6 @@
 /* Stands in for speaker_service.py on /api/speaker and /api/speakers. Messages are built from
-   the samples pytest checks against the real service. Every `speaker` message also carries the
-   conversationId and seq that Story 4 adds; the client ignores them until then.
+   the samples pytest checks against the real service. Every `speaker` message has its own seq
+   within its conversation, as in the real service.
 
    A test scripts its conversations itself: nothing here follows /api/chat, so the number of
    messages does not depend on when, or whether, the page reconnects.

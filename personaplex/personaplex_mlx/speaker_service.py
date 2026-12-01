@@ -15,8 +15,10 @@ and compared with the enrolled profiles; results are pushed to browsers on /api/
 
 import asyncio
 import concurrent.futures
+import itertools
 import json
 import time
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -34,7 +36,7 @@ class SpeakerService:
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)  # the model is not thread-safe
         self.subscribers: set[web.WebSocketResponse] = set()
         self.ready = False
-        self.last: dict | None = None
+        self.last: dict | None = None  # the latest message with a result from an open conversation
 
     async def start(self):
         loop = asyncio.get_running_loop()
@@ -62,8 +64,17 @@ class SpeakerService:
             self.sid.feed(pcm, rate)
 
     async def poll_loop(self, stop: asyncio.Event):
-        """Evaluate the rolling window every 250 ms while a conversation is open."""
+        """Evaluate the rolling window every 250 ms while a conversation is open.
+
+        Each call is one conversation. Its messages carry its id and are numbered from 1, so a
+        browser can tell a new result from one that is sent again."""
         loop = asyncio.get_running_loop()
+        # random, so that a conversation after a restart cannot be mistaken for an earlier one
+        conversation_id, numbers = uuid.uuid4().hex, itertools.count(1)
+
+        def message(result: dict) -> dict:
+            return {"type": "speaker", **result, "conversationId": conversation_id, "seq": next(numbers)}
+
         self.sid.reset()
         try:
             while not stop.is_set():
@@ -72,10 +83,14 @@ class SpeakerService:
                     continue
                 res = await loop.run_in_executor(self.pool, self.sid.poll)
                 if res is not None:
-                    self.last = res
-                    await self.broadcast({"type": "speaker", **res})
+                    self.last = message(res)
+                    await self.broadcast(self.last)
         finally:
-            await self.broadcast({"type": "speaker", "speaker": None, "score": 0.0, "voiced": 0.0, "t": time.time()})
+            # Clear it first, so nobody who joins from now on gets it. Another conversation may be
+            # open, and the latest result may be from that one.
+            if self.last and self.last["conversationId"] == conversation_id:
+                self.last = None
+            await self.broadcast(message({"speaker": None, "score": 0.0, "voiced": 0.0, "t": time.time()}))
 
     # ---- http handlers
     async def ws_subscribe(self, request: web.Request):
@@ -84,7 +99,7 @@ class SpeakerService:
         self.subscribers.add(ws)
         await ws.send_str(json.dumps(self.status()))
         if self.last:
-            await ws.send_str(json.dumps({"type": "speaker", **self.last}))
+            await ws.send_str(json.dumps(self.last))
         try:
             async for _ in ws:
                 pass

@@ -86,7 +86,7 @@ def run_stays_isolated():
 
 
 # The only tests that may be expected to fail, by the reason given in their xfail mark.
-KNOWN_BUGS = {"B4": "test_a_result_is_not_replayed_after_its_conversation_has_ended"}
+KNOWN_BUGS: dict[str, str] = {}
 
 
 def is_known_bug(item):

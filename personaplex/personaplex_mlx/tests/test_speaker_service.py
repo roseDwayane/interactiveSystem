@@ -22,6 +22,10 @@ def status(ready=True, profiles=()):
     return {"type": "status", "ready": ready, "profiles": list(profiles)}
 
 
+def numbered(result, conversation_id, seq):
+    return {"type": "speaker", **result, "conversationId": conversation_id, "seq": seq}
+
+
 def enrol_query(name):
     # The route's default rate is 48000, which would import torch to resample.
     return {"name": name, "rate": str(RATE)}
@@ -69,7 +73,8 @@ def test_joining_during_a_conversation_brings_the_status_then_the_latest_result(
         async with conversation(svc, [SAM, UNSURE]):
             return (await subscribe(client))[1]
 
-    assert serve(svc, scenario) == [status(), {"type": "speaker", **UNSURE}]
+    greeting = serve(svc, scenario)
+    assert greeting == [status(), numbered(UNSURE, greeting[1]["conversationId"], 2)]
 
 
 def test_a_subscriber_that_cannot_be_reached_is_dropped_and_the_others_are_not(profiles):
@@ -261,17 +266,31 @@ def test_a_conversation_broadcasts_each_new_result_and_then_that_nobody_is_speak
         return during, await subscriber.received()
 
     during, after = serve(svc, scenario)
-    assert during == [{"type": "speaker", **SAM}, {"type": "speaker", **UNSURE}]
+    conversation_id = during[0]["conversationId"]
+    assert during == [numbered(SAM, conversation_id, 1), numbered(UNSURE, conversation_id, 2)]
     assert [{**message, "t": None} for message in after] == [
-        {"type": "speaker", "speaker": None, "score": 0.0, "voiced": 0.0, "t": None},
+        numbered({"speaker": None, "score": 0.0, "voiced": 0.0, "t": None}, conversation_id, 3),
     ]
 
 
-class TargetMismatch(AssertionError):
-    """Only the one target check of a reproduction test raises this, never its setup."""
+def test_every_conversation_has_its_own_id_and_numbers_its_messages_from_1(profiles):
+    """Also after the service restarts, so an id may not simply count the conversations."""
+    async def scenario(svc, client):
+        subscriber, _ = await subscribe(client)
+        for results in [[SAM, UNSURE], [SAM]]:
+            await run_conversation(svc, results)
+        return await subscriber.received()
+
+    messages = []
+    for svc in [scripted_service(profiles), scripted_service(profiles)]:
+        messages += serve(svc, lambda client, svc=svc: scenario(svc, client))
+    assert [message["seq"] for message in messages] == [1, 2, 3, 1, 2] * 2
+    ids = [message["conversationId"] for message in messages]
+    conversations = [ids[0:3], ids[3:5], ids[5:8], ids[8:10]]
+    assert [len(set(ids)) for ids in conversations] == [1, 1, 1, 1]
+    assert len({ids[0] for ids in conversations}) == 4
 
 
-@pytest.mark.xfail(strict=True, raises=TargetMismatch, reason="B4")
 def test_a_result_is_not_replayed_after_its_conversation_has_ended(profiles):
     svc = scripted_service(profiles)
 
@@ -288,9 +307,57 @@ def test_a_result_is_not_replayed_after_its_conversation_has_ended(profiles):
     assert greeting[0] == status()
 
     observed = [message["speaker"] for message in greeting[1:] if message["speaker"] is not None]
-    assert observed == ["Sam"]  # exactly the recorded wrong result
-    if observed != []:
-        raise TargetMismatch(f"expected [], got {observed}")
+    assert observed == []
+
+
+def test_the_result_is_already_gone_when_the_end_of_the_conversation_is_sent(profiles):
+    svc = scripted_service(profiles)
+    sending, last = svc.broadcast, []
+
+    async def broadcast(message):
+        last.append(svc.last)
+        await sending(message)
+
+    svc.broadcast = broadcast
+
+    async def scenario(_):
+        await run_conversation(svc, [SAM])
+
+    serve(svc, scenario)
+    assert [message and message["speaker"] for message in last] == ["Sam", None]
+
+
+def test_a_conversation_that_ends_keeps_the_latest_result_of_another_one(profiles):
+    """This only checks what is cleared. Overlapping conversations still share their audio (B7)."""
+    svc = scripted_service(profiles)
+
+    async def scenario(client):
+        async with conversation(svc, [SAM]):
+            async with conversation(svc):  # the other one, without any results
+                before = svc.last
+            joined = (await subscribe(client))[1]
+        return before, joined, (await subscribe(client))[1]
+
+    before, during, after = serve(svc, scenario)
+    assert before["speaker"] == "Sam"
+    assert during == [status(), before]
+    assert after == [status()]
+
+
+def test_a_conversation_that_is_cancelled_also_clears_its_result(profiles):
+    svc = scripted_service(profiles)
+    svc.sid.poll = lambda: SAM
+
+    async def scenario(client):
+        subscriber, _ = await subscribe(client)
+        running = asyncio.create_task(svc.poll_loop(asyncio.Event()))
+        assert (await subscriber.next())["speaker"] == "Sam"
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+        return (await subscribe(client))[1]
+
+    assert serve(svc, scenario) == [status()]
 
 
 def test_nothing_is_recognised_until_the_model_is_ready(profiles):

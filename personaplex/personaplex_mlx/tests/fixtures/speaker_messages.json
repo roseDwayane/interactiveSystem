@@ -1,21 +1,28 @@
 {
-  "about": "Synthetic /api/speaker messages shared by pytest and Playwright. `messages` mirrors what speaker_service.py sends today; `story4Fields` is what Story 4 adds to every `speaker` message. All names and scores are made up.",
-  "story4Fields": { "conversationId": "conversation-1", "seq": 1 },
+  "about": "Synthetic /api/speaker messages shared by pytest and Playwright. `messages` mirrors what speaker_service.py sends. All names, scores and conversation ids are made up.",
   "messages": {
     "status": { "type": "status", "ready": true, "profiles": ["Sam"] },
     "recognised": {
       "type": "speaker", "speaker": "Sam", "score": 0.6, "best": "Sam",
-      "scores": { "Sam": 0.6 }, "voiced": 2.5, "t": 1750000000.0
+      "scores": { "Sam": 0.6 }, "voiced": 2.5, "t": 1750000000.0,
+      "conversationId": "conversation-1", "seq": 1
     },
     "unrecognised": {
       "type": "speaker", "speaker": null, "score": 0.1, "best": "Sam",
-      "scores": { "Sam": 0.1 }, "voiced": 2.5, "t": 1750000000.5
+      "scores": { "Sam": 0.1 }, "voiced": 2.5, "t": 1750000000.5,
+      "conversationId": "conversation-1", "seq": 2
     },
-    "quiet": { "type": "speaker", "speaker": null, "score": 0.0, "voiced": 0.1, "t": 1750000001.0 },
+    "quiet": {
+      "type": "speaker", "speaker": null, "score": 0.0, "voiced": 0.1, "t": 1750000001.0,
+      "conversationId": "conversation-1", "seq": 3
+    },
     "noProfiles": {
       "type": "speaker", "speaker": null, "score": 0.0, "voiced": 2.5, "t": 1750000001.5,
-      "no_profiles": true
+      "no_profiles": true, "conversationId": "conversation-1", "seq": 4
     },
-    "conversationEnd": { "type": "speaker", "speaker": null, "score": 0.0, "voiced": 0.0, "t": 1750000002.0 }
+    "conversationEnd": {
+      "type": "speaker", "speaker": null, "score": 0.0, "voiced": 0.0, "t": 1750000002.0,
+      "conversationId": "conversation-1", "seq": 5
+    }
   }
 }

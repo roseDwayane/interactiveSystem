@@ -10,15 +10,15 @@ import { HARNESS_HOST } from "./site";
 
 type HarnessWindow = typeof window & { __harness: Harness };
 
-/* What the speaker service sends to verify Sam: its status and two results. Like the other
-   mocks, each result has the fields that Story 4 adds, and the second one is newer. */
-const { messages: { status, recognised }, story4Fields } = JSON.parse(readFileSync(
+/* What the speaker service sends to verify Sam: its status and two results. Both results are from
+   the same conversation, and the second one is newer. */
+const { messages: { status, recognised } } = JSON.parse(readFileSync(
   fileURLToPath(new URL("../../../personaplex_mlx/tests/fixtures/speaker_messages.json", import.meta.url)), "utf8",
-)) as { messages: { status: object; recognised: { t: number } }; story4Fields: { seq: number } };
+)) as { messages: { status: object; recognised: { t: number; seq: number } } };
 const VERIFY_SAM = [
   { ...status, profiles: ["Sam"] },
-  { ...recognised, ...story4Fields },
-  { ...recognised, ...story4Fields, t: recognised.t + 0.5, seq: story4Fields.seq + 1 },
+  recognised,
+  { ...recognised, t: recognised.t + 0.5, seq: recognised.seq + 1 },
 ].map((message) => JSON.stringify(message));
 
 export type Start = {
