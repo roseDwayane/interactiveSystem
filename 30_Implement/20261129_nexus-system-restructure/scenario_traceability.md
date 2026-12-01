@@ -7,7 +7,7 @@
 
 | 完成的 story | 有證據的 scenario | 其中自動測試 | 其中暫存副本演練 | 其中未重現紀錄 |
 |---|---:|---:|---:|---:|
-| Story 1、7 | 4/22 | 3 | 1 | 0 |
+| Story 1、4、7 | 7/22 | 6 | 1 | 0 |
 
 ## Story 1：一次檢查就知道既有行為是否改變
 
@@ -24,6 +24,16 @@
 | S2：身份未知時維持限制 | 自動測試 | 使用同樣三個測試，比對 `gate` 的 7 筆記錄。另外補錄一筆：身份未知時，Assistant 拒絕開啟另一張卡片，原本的卡片不變 | 7/7 | 同上 |
 
 真實的 3D 畫面和儀表板不在這些比對中，部分由 `navigation.spec.ts` 和 `shell.spec.ts` 檢查。M1、M6 仍未執行。
+
+## Story 4：只用目前對話的新語音確認身份
+
+| Scenario | 證據類型 | 證據 | 結果 | 受測版本 |
+|---|---|---|---|---|
+| S1：舊結果與狀態訊息不能確認身份（B4） | 自動測試 | 網頁：`repro/b4.spec.ts`；`identity.spec.ts` 測試 START 前的兩筆結果、START 前後各一筆、狀態訊息不會重複計算、更換對話時重新計數、斷線後重送，以及漏掉結果時重新計數；也有 `identityRules.test.ts`、`identityGate.test.ts` 和 `speakerClient.test.ts`。服務：`test_speaker_service.py` 的對話結束、取消、兩個對話重疊等測試，以及 `test_speaker_contract.py` | 身份仍是 `unknown`，要求重新連線 0 次 | 服務 `ef90d8c`；網頁 `264af0d`、`2c9e443` |
+| S2：中間辨識失敗須重新計算（B5） | 自動測試 | `repro/b5.spec.ts`（安靜）、`identity.spec.ts`（有聲音但認不出是誰）、`identityRules.test.ts`、`identityGate.test.ts` | Sam（0.60）→ 沒認出人 → Sam（0.61）仍是 `unknown`；再收到 Sam（0.62）才變成 `verified` | `248a5e4` |
+| S3：連續兩筆新結果確認身份 | 自動測試 | `identity.spec.ts` 使用預設和自訂提示詞，`identityRules.test.ts`、`identityGate.test.ts` | 0.60、0.61 後變成 `verified`，並以 Sam 的 operator 提示詞重新連線一次 | `264af0d` |
+
+以上都使用合成資料，**沒有使用真實語音**。M2、M3、M8 仍未執行；執行前要重新啟動聲紋服務。同時有多個對話時，不在這些測試的保證範圍內（B7）。
 
 ## 失敗演練（1.7）
 
