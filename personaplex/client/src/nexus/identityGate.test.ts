@@ -380,6 +380,48 @@ describe("choosing to be a guest", () => {
   });
 });
 
+/* Reconnecting would start another conversation and send more from the microphone. */
+describe("once the conversation has ended", () => {
+  test("having no voice profiles sets the guest prompt, but does not reconnect", () => {
+    const { speaker, voice, seen } = setUpStarted();
+    voice.end();   // after the gate was created and START
+    speaker.set({ profiles: [] });
+    expect(seen()).toEqual([...NO_PROFILES, "setPrompt: guest"]);
+  });
+
+  test("the end of the wait sets the guest prompt, but does not reconnect", () => {
+    const { session, scheduler, voice, seen } = setUp();
+    session.start();
+    scheduler.pass(5999);
+    voice.end();   // after the wait started
+    scheduler.pass(1);
+    expect(seen()).toEqual(["wait 6000", ...NO_SERVICE, "setPrompt: guest"]);
+  });
+
+  test("any other prompt stays", () => {
+    const { speaker, voice, seen } = setUpStarted();
+    voice.type("Say good night.");
+    voice.end();
+    speaker.set({ profiles: [] });
+    expect(seen()).toEqual(NO_PROFILES);
+  });
+
+  // both are older behaviour
+  test("choosing guest still starts another conversation", () => {
+    const { gate, voice, seen } = setUpStarted();
+    voice.end();
+    gate.requestGuest();
+    expect(seen()).toEqual([...CHOSE_GUEST, "setPrompt: guest", "reconnect"]);
+  });
+
+  test("being verified still starts another conversation", () => {
+    const { voice, seen, hear } = setUpStarted();
+    voice.end();
+    for (const score of [0.6, 0.61]) hear("Sam", score);
+    expect(seen()).toEqual(verified("Sam", "0.61"));
+  });
+});
+
 describe("the wait for the speaker service", () => {
   test("starts at START, is not restarted by updates, and ends after 6000 ms, once, with one reconnect to the guest prompt", () => {
     const { session, scheduler, seen } = setUp();

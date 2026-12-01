@@ -17,12 +17,22 @@ export type ChatConnection = {
 export class MockChat {
   readonly connections: ChatConnection[] = [];
   private current: WebSocketRoute | null = null;
+  private attempts = 0;
+  private finishHeld = () => {};
 
-  static async install(page: Page): Promise<MockChat> {
+  /** With `holdFirst`, the first attempt to connect is left unanswered, so it never opens and is
+      not in `connections`. Playwright opens a socket only after its handler has finished. */
+  static async install(page: Page, { holdFirst = false } = {}): Promise<MockChat> {
     const chat = new MockChat();
-    await page.routeWebSocket((url) => isAppPath(url, "/api/chat"), (ws) => chat.accept(ws));
+    await page.routeWebSocket((url) => isAppPath(url, "/api/chat"), (ws) => {
+      if (holdFirst && chat.attempts++ === 0) return new Promise<void>((finish) => { chat.finishHeld = finish; });
+      return chat.accept(ws);
+    });
     return chat;
   }
+
+  /** Let the held attempt's handler finish, once the page no longer uses that socket. */
+  finish() { this.finishHeld(); }
 
   private accept(ws: WebSocketRoute) {
     const connection: ChatConnection = {
@@ -46,6 +56,13 @@ export class MockChat {
       void ws.close({ code, reason });
     });
     ws.send(Buffer.from([0x00]));
+  }
+
+  /** The server ends the conversation. */
+  async end() {
+    if (!this.current) throw new Error("no /api/chat connection");
+    this.connections[this.connections.length - 1].open = false;
+    await this.current.close();
   }
 
   /** Text the model says. Wait until the page shows `Disconnect` first. */

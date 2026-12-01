@@ -1204,3 +1204,98 @@ waiting("results missed while the service was closed start the count again", asy
     log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.62 !", RECONNECTING],
   });
 });
+
+/* ---- after the conversation has ended ---- */
+
+/* The page must not start another one, which would send more from the microphone, until the user
+   asks for it. These tests use the gate prompt; with any other, nothing would reconnect. */
+
+const newConversation = (page: Page) => page.getByRole("button", { name: "New Conversation" });
+
+const END: [string, (page: Page, chat: MockChat) => Promise<void>][] = [
+  ["the user pressed Disconnect", async (page) => { await page.getByRole("button", { name: "Disconnect" }).click(); }],
+  ["the server ended it", (_page, chat) => chat.end()],
+];
+
+/** The conversation has carried audio before it ends. */
+async function end(page: Page, chat: MockChat, how = END[0][1]) {
+  await expect.poll(() => chat.connections[0].audioFrames).toBeGreaterThan(0);
+  await how(page, chat);
+  await expect(newConversation(page)).toBeVisible();
+  await expect.poll(() => chat.connections[0].open).toBe(false);
+}
+
+/** A connection that is not made has no event to wait for, so watch for as long as
+    repro/b3.spec.ts. Another conversation would also replace this button. */
+async function staysEnded(page: Page, chat: MockChat, log: string[]) {
+  const { audioFrames } = chat.connections[0];
+  await page.waitForTimeout(5_000);
+  expect({
+    ...(await shown(page)),
+    connections: chat.connections.map(({ textPrompt, open: isOpen }) => ({ prompt: textPrompt, open: isOpen })),
+    log: relevantLog(await nexusState(page)),
+  }).toEqual({ ...MADE_GUEST, connections: [closed(GATE)], log });
+  expect((await socketCounts(page, "/api/chat")).map((socket) => [socket.opened, socket.closed])).toEqual([[1, 1]]);
+  expect(chat.connections[0].audioFrames).toBe(audioFrames);
+  await expect(newConversation(page)).toBeVisible();
+}
+
+for (const [name, how] of END) {
+  waiting(`the wait starts no other conversation after ${name}`, async ({ page, chat, clock }) => {
+    await start(page);
+    await clock.pass(2000);
+    await end(page, chat, how);
+    await clock.pass(3999);
+    expect(await clock.seen()).toEqual(["unknown", "starts at 0"]);
+    await clock.pass(1);
+    expect(await clock.seen()).toEqual(["guest", "ends at 6000"]);
+    await page.clock.resume();   // not clock.resume(), which waits for a ping
+    await staysEnded(page, chat, [STARTED, "GATE · NO SPEAKER SERVICE · GUEST ACCESS"]);
+  });
+}
+
+waiting("a service that closes after Disconnect starts no other conversation, even after another wait", async ({ page, chat, service, clock }) => {
+  await service.open();
+  await service.status(SAM_READY);
+  await start(page);
+  await service.status(SAM_READY);
+  expect(await clock.seen()).toEqual(["unknown", "starts at 0", "is cancelled at 0"]);
+  await end(page, chat);
+  await service.close();
+  await update(page);
+  expect(await clock.seen()).toEqual(["unknown", "starts at 0"]);
+  await clock.pass(6000);
+  expect(await clock.seen()).toEqual(["guest", "ends at 6000"]);
+  await page.clock.resume();
+  await staysEnded(page, chat, [STARTED, "GATE · NO SPEAKER SERVICE · GUEST ACCESS"]);
+});
+
+heard("removing the last voice profile after Disconnect starts no other conversation", async ({ page, chat, speaker }) => {
+  await end(page, chat);
+  await speaker.setProfiles([]);
+  await staysEnded(page, chat, [STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS"]);
+});
+
+/* The page reports a conversation that has not opened yet with the same status as one that has
+   ended, but this one must reconnect. */
+base("a guest made while the first conversation is still connecting gets the guest prompt", async ({ page, context }) => {
+  const network = await blockExternal(context);
+  const chat = await MockChat.install(page, { holdFirst: true });
+  const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
+  await prepareBrowser(page);
+  await openHome(page);
+  await speaker.delivered();
+  await page.getByRole("button", { name: "START", exact: true }).click();
+  await expect.poll(async () => (await socketCounts(page, "/api/chat")).map((socket) => socket.opened)).toEqual([0]);
+  expect(chat.connections).toEqual([]);
+
+  await speaker.setProfiles([]);
+  await expect.poll(() => chat.connections.length).toBe(1);
+  chat.finish();
+  await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible();
+  expect(await shown(page)).toEqual(MADE_GUEST);
+  expect(chat.connections.map(({ textPrompt, open: isOpen }) => [textPrompt, isOpen])).toEqual([[GUEST, true]]);
+  expect((await socketCounts(page, "/api/chat")).map((socket) => socket.opened)).toEqual([0, 1]);
+  expect(relevantLog(await nexusState(page))).toEqual([STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS", RECONNECTING]);
+  expect(network.unexpected).toEqual([]);
+});

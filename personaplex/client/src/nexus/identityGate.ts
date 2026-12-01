@@ -29,15 +29,17 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
     voice.reconnect();
   }
 
-  /** Every way to become a guest. Before START, only the user can choose it, and the first
-      conversation will use the new prompt, so nothing has to reconnect. */
+  /** Every way to become a guest. Before START, only the user can choose it, and nothing has to
+      reconnect: the first conversation uses whatever prompt there is at START. Once a conversation
+      has ended, becoming a guest automatically does not start another, which would send more from
+      the microphone. Choosing guest still does, and so does being verified. */
   function makeGuest(method: "manual" | "none", text: string) {
     identity.save(becomeGuest(identity.get(), method));
     log.write("GATE", text, method === "manual");
     const prompt = promptForGuest(voice.prompt());
     if (prompt === null) return;
     voice.setPrompt(prompt);
-    if (session.booted()) voice.reconnect();
+    if (session.booted() && (method === "manual" || !voice.ended())) voice.reconnect();
   }
 
   return {
