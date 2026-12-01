@@ -26,8 +26,11 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
     voice.reconnect();
   }
 
-  /** Before START, the first conversation will use the new prompt, so nothing has to reconnect. */
-  function giveGuestPrompt() {
+  /** Every way to become a guest. Before START, the first conversation will use the new prompt, so
+      nothing has to reconnect. */
+  function makeGuest(method: "manual" | "none", text: string) {
+    identity.save(becomeGuest(identity.get(), method));
+    log.write("GATE", text, method === "manual");
     const prompt = promptForGuest(voice.prompt());
     if (prompt === null) return;
     voice.setPrompt(prompt);
@@ -47,8 +50,7 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
         if (timer !== null) { scheduler.cancel(timer); timer = null; }
 
         if (ready && profiles.length === 0) {
-          identity.save(becomeGuest(identity.get(), "none"));
-          log.write("GATE", "NO VOICE PROFILES · GUEST ACCESS", false);
+          makeGuest("none", "NO VOICE PROFILES · GUEST ACCESS");
           return;
         }
         // this is the latest result again if the message only had a new status
@@ -65,8 +67,7 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
         if (!session.booted() || timer !== null || !isUnknown()) return;
         timer = scheduler.schedule(() => {
           if (speaker.get().available || !isUnknown()) return;
-          identity.save(becomeGuest(identity.get(), "none"));
-          log.write("GATE", "NO SPEAKER SERVICE · GUEST ACCESS", false);
+          makeGuest("none", "NO SPEAKER SERVICE · GUEST ACCESS");
         }, SPEAKER_WAIT_MS);
       });
 
@@ -80,9 +81,7 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
     /** The user chose to be a guest. This does nothing once the user is known. */
     requestGuest() {
       if (!isUnknown()) return;
-      identity.save(becomeGuest(identity.get(), "manual"));
-      log.write("GATE", "GUEST ACCESS", true);
-      giveGuestPrompt();
+      makeGuest("manual", "GUEST ACCESS");
     },
   };
 }

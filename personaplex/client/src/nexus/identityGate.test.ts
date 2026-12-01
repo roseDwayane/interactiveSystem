@@ -71,6 +71,7 @@ const verified = (name: string, score: string) => [
 ];
 const NO_PROFILES = ["identity: guest/null/0/none", "log: GATE · NO VOICE PROFILES · GUEST ACCESS"];
 const NO_SERVICE = ["identity: guest/null/0/none", "log: GATE · NO SPEAKER SERVICE · GUEST ACCESS"];
+const OTHER_PROMPTS = ["Say good night.", NEXUS_GUEST_PROMPT, null];
 const CHOSE_GUEST = ["identity: guest/null/0/manual", "log: GATE · GUEST ACCESS !"];
 
 describe("the speaker service's results", () => {
@@ -223,30 +224,44 @@ describe("the speaker service's results", () => {
 });
 
 describe("no voice profiles", () => {
-  test("make the user a guest at once, even before START (B8), without reconnecting (B3)", () => {
-    expect(setUp({ ...READY, profiles: [] }).seen()).toEqual(NO_PROFILES);
+  test("make the user a guest at once, even before START (B8), with the guest prompt but no reconnect", () => {
+    expect(setUp({ ...READY, profiles: [] }).seen()).toEqual([...NO_PROFILES, "setPrompt: guest"]);
   });
 
   test("count only once the service is ready", () => {
     const { speaker, seen } = setUp({ available: true });
     expect(seen()).toEqual([]);
     speaker.set({ ready: true });
-    expect(seen()).toEqual(NO_PROFILES);
+    expect(seen()).toEqual([...NO_PROFILES, "setPrompt: guest"]);
   });
 
-  test("cancel a running wait first, and do not reconnect after START either (B3)", () => {
+  test("cancel a running wait first, and after START also reconnect", () => {
     const { session, speaker, seen } = setUp({ available: true });
     session.start();
     expect(seen()).toEqual(["wait 6000"]);
     speaker.set({ ready: true });
-    expect(seen()).toEqual(["cancel", ...NO_PROFILES]);
+    expect(seen()).toEqual(["cancel", ...NO_PROFILES, "setPrompt: guest", "reconnect"]);
   });
 
   test("are checked before the latest result", () => {
     const { speaker, seen, hear } = setUp(READY);
     hear("Sam", 0.6);
     speaker.set({ profiles: [] });
-    expect(seen()).toEqual(NO_PROFILES);
+    expect(seen()).toEqual([...NO_PROFILES, "setPrompt: guest"]);
+  });
+
+  test("keep any other prompt and do not reconnect, before or after START", () => {
+    for (const prompt of OTHER_PROMPTS) {
+      for (const started of [false, true]) {
+        const { session, speaker, voice, seen } = setUp(READY);
+        voice.type(prompt);
+        if (started) session.start();
+        seen();
+        speaker.set({ profiles: [] });
+        expect(seen()).toEqual([...(started ? ["cancel"] : []), ...NO_PROFILES]);
+        expect(voice.prompt()).toBe(prompt);
+      }
+    }
   });
 
   test("cannot be undone: neither results nor G change such a guest", () => {
@@ -307,7 +322,7 @@ describe("choosing to be a guest", () => {
 });
 
 describe("the wait for the speaker service", () => {
-  test("starts at START, is not restarted by updates, and ends after 6000 ms, once, without reconnecting (B3)", () => {
+  test("starts at START, is not restarted by updates, and ends after 6000 ms, once, with one reconnect to the guest prompt", () => {
     const { session, scheduler, seen } = setUp();
     session.update();
     scheduler.pass(60_000);
@@ -319,10 +334,21 @@ describe("the wait for the speaker service", () => {
     scheduler.pass(2999);
     expect(seen()).toEqual([]);
     scheduler.pass(1);
-    expect(seen()).toEqual(NO_SERVICE);
+    expect(seen()).toEqual([...NO_SERVICE, "setPrompt: guest", "reconnect"]);
     session.update();
     scheduler.pass(60_000);
     expect(seen()).toEqual([]);
+  });
+
+  test("keeps any other prompt when it ends, and does not reconnect", () => {
+    for (const prompt of OTHER_PROMPTS) {
+      const { session, scheduler, voice, seen } = setUp();
+      session.start();
+      voice.type(prompt);   // the prompt that counts is the one when the wait ends
+      scheduler.pass(6000);
+      expect(seen()).toEqual(["wait 6000", ...NO_SERVICE]);
+      expect(voice.prompt()).toBe(prompt);
+    }
   });
 
   test("is cancelled by a service that answers. Closing does not start another, but the next update does", () => {
@@ -339,7 +365,7 @@ describe("the wait for the speaker service", () => {
     scheduler.pass(5999);
     expect(seen()).toEqual([]);
     scheduler.pass(1);
-    expect(seen()).toEqual(NO_SERVICE);
+    expect(seen()).toEqual([...NO_SERVICE, "setPrompt: guest", "reconnect"]);
   });
 
   test("every message cancels it, whatever it says, but none starts another, even when its result counts", () => {
@@ -378,7 +404,7 @@ describe("the wait for the speaker service", () => {
     scheduler.pass(3000);
     speaker.set({ available: false });
     scheduler.pass(3000);
-    expect(seen()).toEqual(["wait 6000", ...NO_SERVICE]);
+    expect(seen()).toEqual(["wait 6000", ...NO_SERVICE, "setPrompt: guest", "reconnect"]);
   });
 
   test("is not cancelled by G or, after that, by the service, and changes nothing when it ends", () => {

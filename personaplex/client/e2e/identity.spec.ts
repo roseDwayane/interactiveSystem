@@ -2,8 +2,8 @@
    service, on the real page. The expected values were observed before the shell was refactored,
    including behaviour that is thought to be wrong. Only a fix may change those it is about; the
    fixes so far are for B4 (only new results from after START count), B5 (a result that names nobody
-   clears the count) and B6 (only the service has a threshold). Story 6 also changes which prompt
-   guests use, so that they keep one they chose. */
+   clears the count), B6 (only the service has a threshold) and B3 (a user the page makes a guest
+   gets the guest prompt too). Guests also keep a prompt they chose. */
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Intent, IntentSource, NexusState } from "../src/nexus/types";
 import { nexusState, openHome, pressStart } from "./support/app";
@@ -55,7 +55,8 @@ const AS_GUEST_AFTER_START = {
   ...CHOSE_GUEST, connections: [closed(GATE), open(GUEST)], log: [STARTED, "GATE · GUEST ACCESS !", RECONNECTING],
 };
 const NO_SERVICE = {
-  ...MADE_GUEST, connections: [open(GATE)], log: [STARTED, "GATE · NO SPEAKER SERVICE · GUEST ACCESS"],
+  ...MADE_GUEST, connections: [closed(GATE), open(GUEST)],
+  log: [STARTED, "GATE · NO SPEAKER SERVICE · GUEST ACCESS", RECONNECTING],
 };
 
 /* When a conversation ends, the page passes its recording to webm-duration-fix, which sometimes
@@ -147,8 +148,8 @@ const WITH_PROMPT = [
     },
     noProfiles: {
       beforeStart: { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] },
-      box: GATE,
-      afterStart: { ...MADE_GUEST, connections: [open(GATE)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] },
+      box: GUEST,
+      afterStart: { ...MADE_GUEST, connections: [open(GUEST)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] },
     },
     heardBeforeStart: {
       beforeStart: { ...UNKNOWN, connections: [], log: [] },
@@ -169,7 +170,7 @@ const WITH_PROMPT = [
     },
     noProfiles: {
       beforeStart: { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] },
-      box: GATE,
+      box: GUEST,
       afterStart: { ...MADE_GUEST, connections: [open(CUSTOM)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] },
     },
     heardBeforeStart: {
@@ -295,7 +296,7 @@ test("removing the last voice profile makes an unknown user a guest", async ({ p
   await check(page, chat, { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] });
   await start(page);
   await check(page, chat, {
-    ...MADE_GUEST, connections: [open(GATE)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED],
+    ...MADE_GUEST, connections: [open(GUEST)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED],
   });
 });
 
@@ -470,7 +471,8 @@ heard("having no voice profiles is checked before the last result", async ({ pag
   expect(await hear("Sam", 0.6)).toEqual(UNKNOWN);
   await speaker.setProfiles([]);
   await check(page, chat, {
-    ...MADE_GUEST, connections: [open(GATE)], log: [STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS"],
+    ...MADE_GUEST, connections: [closed(GATE), open(GUEST)],
+    log: [STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS", RECONNECTING],
   });
 });
 
@@ -520,7 +522,7 @@ test.describe("G does nothing once having no voice profiles has made the user a 
     await check(page, chat, asGuest);
     await pressG(page);
     await check(page, chat, asGuest);
-    await expect(promptBox(page)).toHaveValue(GATE);
+    await expect(promptBox(page)).toHaveValue(GUEST);
   });
 
   test("after START", async ({ page, chat }) => {
@@ -528,7 +530,7 @@ test.describe("G does nothing once having no voice profiles has made the user a 
     await openHome(page);
     await speaker.delivered();
     await start(page);
-    const asGuest = { ...MADE_GUEST, connections: [open(GATE)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] };
+    const asGuest = { ...MADE_GUEST, connections: [open(GUEST)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] };
     await check(page, chat, asGuest);
     await pressG(page);
     await check(page, chat, asGuest);
@@ -1045,7 +1047,8 @@ waiting("a service without profiles that answers during the wait makes the user 
   expect(await clock.seen()).toEqual(["guest"]);
   await clock.resume();
   await check(page, chat, {
-    ...MADE_GUEST, connections: [open(GATE)], log: [STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS"],
+    ...MADE_GUEST, connections: [closed(GATE), open(GUEST)],
+    log: [STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS", RECONNECTING],
   });
 });
 

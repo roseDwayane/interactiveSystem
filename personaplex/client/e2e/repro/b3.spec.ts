@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { nexusState, openHome, presetPrompts, pressStart } from "../support/app";
 import { prepareBrowser, socketCounts } from "../support/browser";
-import { chatSettled, knownBug, lastPrompt, reconnectRequests, shownIdentity } from "../support/knownBug";
+import { chatSettled, lastPrompt, reconnectRequests, shownIdentity } from "../support/knownBug";
 import { MockChat } from "../support/mockChat";
 import { blockExternal } from "../support/network";
 
@@ -62,8 +62,5 @@ test("an automatic guest continues with the guest prompt", async ({ page, contex
     lastPrompt: "guest",
     reconnectRequests: 1,
   };
-  knownBug("B3", observed, {
-    status: "guest", method: "none", connections: 1, lastPrompt: "gate", reconnectRequests: 0,
-  });
   expect(observed, `prompts sent: ${JSON.stringify(chat.prompts)}`).toEqual(target);
 });
