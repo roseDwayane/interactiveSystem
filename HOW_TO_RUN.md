@@ -50,16 +50,21 @@
 | 檔案 | 內容 |
 |---|---|
 | `nexus.sh` | 啟動器：build / local / remote / ui；檢查：check / e2e |
-| `personaplex/client/src/nexus/NexusShell.tsx` | 外殼：模式狀態機、意圖路由、身份閘門、鍵盤 |
+| `personaplex/client/src/nexus/NexusShell.tsx` | 外殼：把畫面、輸入和下面的模組接起來；處理語音文字與模型的確認句 |
+| `personaplex/client/src/nexus/modeRules.ts`、`navigation.ts` | 指令在每個模式的意義（只做決定）；依決定操作畫面、儲存狀態和寫入紀錄，包括 350／650 ms 延遲 |
+| `personaplex/client/src/nexus/identityRules.ts`、`identityGate.ts` | 身份規則（分數門檻與次數）；處理聲紋結果、等待聲紋服務和重新連線 |
+| `personaplex/client/src/nexus/keyboard.ts` | 每個按鍵的功能 |
+| `personaplex/client/src/nexus/voiceSession.ts` | 設定提示詞並重新連線；由 `Queue.tsx` 登記語音連線 |
+| `personaplex/client/src/nexus/ports.ts` | 內層使用的介面，外層負責提供；`testing/fakePorts.ts` 是測試用的替身 |
 | `personaplex/client/src/nexus/intents.ts` | 中英文指令 → 意圖；模型確認句的嚴格比對；卡片別名 |
 | `personaplex/client/src/nexus/speech.ts` | Web Speech API 封裝（自動重啟、離線退避） |
 | `personaplex/client/src/nexus/transcript.ts` | 把模型逐字稿拼成句子；回音偵測（丟掉 ASR 聽到的模型自己的聲音） |
 | `personaplex/client/src/nexus/prompts.ts` | gate / guest / operator(name) 三段提示詞 |
-| `personaplex/client/src/nexus/bus.ts` | 共享狀態 + 意圖通道（`window.__nexus` 可在 devtools 看） |
+| `personaplex/client/src/nexus/bus.ts` | 共享狀態 + 意圖通道，不需要瀏覽器就能載入。`app.tsx` 設定初始語言和 `window.__nexus`（可在 devtools 看） |
 | `personaplex/client/src/nexus/NexusHUD.tsx`、`nexus.css` | 頂欄、提示、系統紀錄、鏡頭預覽、手勢游標、說明 |
 | `personaplex/client/src/tracking/` | `tracker.ts`（MediaPipe）、`gestures.ts`、`controller.ts`（手勢 → 各模式動作、揮手偵測） |
-| `personaplex/client/src/world/` | World 移植：`world.ts`（含 open 動畫、頭部視差）、`cards.ts`、`world.css` |
-| `personaplex/client/src/dashboard/` | Assistant 移植：`dashboard.ts`（pause / next / prev / setHeader）、`scene.ts`、`dashboard.css` |
+| `personaplex/client/src/world/` | World 移植：`world.ts`（含 open 動畫、頭部視差）、`cardCatalog.ts`（卡片資料）、`cards.ts`（圖示與 HTML）、`world.css` |
+| `personaplex/client/src/dashboard/` | Assistant 移植：`types.ts`（儀表板共用介面）、`dashboard.ts`（pause / next / prev / setHeader）、`scene.ts`、`dashboard.css` |
 | `personaplex/personaplex_mlx/speaker_service.py` | 聲紋服務（從 remote_proxy 抽出），`server.py` 與 `remote_proxy.py` 共用 |
 | `personaplex/client/eslint-layers.js` | 分層規則：內層不得 import 外層，也不得使用瀏覽器功能 |
 | `personaplex/client/e2e/`、`personaplex/client/tests/` | 瀏覽器測試（Playwright）；分層規則的測試 |
@@ -78,7 +83,9 @@
 ```
 
 - `check` 某一項失敗時，仍會執行其他項目。只要有一項失敗或缺少工具，整體就算失敗。
-- `e2e` 每次都從目前的原始碼建置，不會使用或修改 `client/dist`，也不讀取 `.env.local`。後面只能加測試檔名，不能加其他參數。測試使用 8997 埠；如果已被占用就會失敗。
+- `e2e` 每次都從目前的原始碼建置，不會使用或修改 `client/dist`，也不讀取 `.env.local`。後面只能加測試檔名，不能加其他參數。測試使用 8997 和 8996 埠；任一個已被占用就會失敗。
+- 完整的 `e2e` 約需 13 分鐘。**期間不要讓電腦睡眠（包括闔上螢幕），也不要同時執行語音模型或其他瀏覽器測試**，否則可能逾時。如果期間睡眠過，結果不算數，請重新執行。
+- `e2e/fixtures/` 是重構前記錄的行為，測試只會比對。**`modeMapping.json` 是設計出來的對照資料，不是記錄。** 只有修正行為時，才能更新受影響的預期值。`e2e/record/` 的錄製程式只適用於重構前的版本，現在會拒絕執行。
 - 兩個指令都**不會自動安裝工具**，也不會使用真實的麥克風、鏡頭、模型或聲紋。測試前後會比較 `speakers.json` 的大小和修改時間，有變動就算失敗。
 - `e2e` 會阻擋對外連線，包括 Google Fonts，因此測試畫面會使用替代字型。
 - **已確認、尚未修正的問題**會標成「預期失敗」，不會讓檢查失敗：
@@ -99,9 +106,10 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 
 - 指令詞：`intents.ts` 的 `R`（使用者）、`MODEL`（模型確認句）、`CARD_ALIASES`。
 - 手勢靈敏度：`tracking/controller.ts` 的 `SWIPE_DIST`、`DRAG_STEP`、`ZOOM_IN/OUT`；捏合門檻在 `tracker.ts` 的 `PINCH_ON/OFF`。
-- 身份門檻：`NexusShell.tsx` 的 `VERIFY_SCORE`、`VERIFY_HITS`、`SPEAKER_WAIT_MS`。
+- 身份門檻：`identityRules.ts` 的 `VERIFY_SCORE`、`VERIFY_HITS`；等待聲紋服務的時間：`identityGate.ts` 的 `SPEAKER_WAIT_MS`。
+- 打開卡片的延遲：`navigation.ts` 的 `OPEN_AFTER_FOCUS_MS`、`OPEN_ON_ARRIVAL_MS`。
 - 語音指令語言：頂欄下拉（zh-TW / en-US / ja-JP）。
-- 卡片對應的儀表板標題：`world/cards.ts` 每張卡的 `dash`。
+- 卡片對應的儀表板標題：`world/cardCatalog.ts` 每張卡的 `dash`。
 
 ## 已知限制
 
