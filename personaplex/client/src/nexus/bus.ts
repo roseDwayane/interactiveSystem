@@ -40,7 +40,7 @@ export const nexusBus = {
     emit();
   },
 
-  /* Intents: anybody can emit, the shell decides what they mean in the current mode. */
+  /* Intents: anybody can emit; modeRules.ts decides what they mean in the current mode. */
   onIntent(l: IntentListener) { intentListeners.add(l); return () => { intentListeners.delete(l); }; },
   emitIntent(intent: Intent, source: IntentSource, text?: string) {
     intentListeners.forEach((l) => l(intent, source, text));

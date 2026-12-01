@@ -2,24 +2,26 @@
      Embodied  particle head · identity gate · quick questions
      World     holographic card carousel · pick what to work on
      Assistant dashboard for the opened card
-   Intents arrive from speech, the model's own confirmations, gestures, keys and the HUD;
-   this component decides what each means in the current mode. */
-import { FC, useCallback, useEffect, useRef, useState } from "react";
+   Intents arrive from speech, the model's own confirmations, gestures, keys and the HUD.
+   This component connects them, the views and the bus to navigation.ts, which carries them out. */
+import { FC, useEffect, useRef, useState } from "react";
 import { Queue } from "../pages/Queue/Queue";
 import { WorldView } from "../world/WorldView";
 import { DashboardView } from "../dashboard/DashboardView";
 import type { WorldScene } from "../world/world";
 import type { Dashboard } from "../dashboard/types";
-import { CARDS, cardIndex, type CardData } from "../world/cardCatalog";
-import { nexusBus } from "./bus";
+import type { CardData } from "../world/cardCatalog";
+import { activityLog, identityRepository, navigationRepository, nexusBus } from "./bus";
 import { describeIntent, matchIntent } from "./intents";
+import { createNavigation } from "./navigation";
+import type { Scheduler, TimerHandle } from "./ports";
 import { transcript } from "./transcript";
 import { speech } from "./speech";
 import { voiceSession } from "./voiceSession";
 import { inputs } from "./inputs";
 import { NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
 import { speakerClient } from "../speaker/speakerClient";
-import type { Intent, IntentSource, Mode, NexusState } from "./types";
+import type { Intent, NexusState } from "./types";
 import { NexusHUD } from "./NexusHUD";
 import "./nexus.css";
 
@@ -27,6 +29,11 @@ const VERIFY_SCORE = 0.35;      // same as the relay's --speaker-threshold
 const VERIFY_HITS = 2;          // consecutive results naming the same person
 const SPEAKER_WAIT_MS = 6000;   // no speaker service after this → guest
 const ECHO_DROP = 0.6;          // ASR text that is mostly the model's own words
+
+const scheduler: Scheduler = {
+  schedule: (run, ms) => window.setTimeout(run, ms) as TimerHandle,
+  cancel: (handle) => { window.clearTimeout(handle); },
+};
 
 export const NexusShell: FC = () => {
   const [s, setS] = useState<NexusState>(nexusBus.get());
@@ -39,74 +46,24 @@ export const NexusShell: FC = () => {
 
   useEffect(() => { document.body.dataset.mode = s.mode; }, [s.mode]);
 
-  /* ---- transitions ---- */
-  const go = useCallback((m: Mode) => {
-    const prev = nexusBus.get().mode;
-    if (prev === m) return;
-    nexusBus.setMode(m);
-    nexusBus.log("MODE", `${prev.toUpperCase()} → ${m.toUpperCase()}`, true);
-  }, []);
-  const openCard = useCallback((card: CardData) => {
-    setOpenedCard(card);
-    nexusBus.setOpenedCard(card.title);
-    go("assistant");
-  }, [go]);
-
-  const workAllowed = () => nexusBus.get().identity.status !== "unknown";
-  const gate = () => { nexusBus.log("GATE", "IDENTITY REQUIRED · 說出你的名字，或按 G 以訪客進入", true); };
-
-  /* ---- intent router ---- */
-  const handle = useCallback((intent: Intent, source: IntentSource) => {
-    const { mode } = nexusBus.get();
-    const world = worldRef.current, dash = dashRef.current;
-    switch (intent.kind) {
-      case "enter_world":
-        if (!workAllowed()) return gate();
-        go("world"); break;
-      case "open_card": {
-        if (!workAllowed()) return gate();
-        const i = cardIndex(intent.card); if (i < 0 || !world) return;
-        if (mode === "assistant") { openCard(CARDS[i]); world.focus(i, { quiet: true }); break; }
-        if (mode !== "world") { go("world"); setTimeout(() => { world.focus(i, { quiet: true }); world.open(); }, 650); }
-        else { world.focus(i); setTimeout(() => world.open(), 350); }
-        break;
-      }
-      case "focus_card": {
-        const i = cardIndex(intent.card); if (i < 0) return;
-        if (mode === "world") world?.focus(i);
-        else if (mode === "assistant") { openCard(CARDS[i]); world?.focus(i, { quiet: true }); }
-        break;
-      }
-      case "next": if (mode === "world") world?.next(); else if (mode === "assistant") dash?.next(); break;
-      case "prev": if (mode === "world") world?.prev(); else if (mode === "assistant") dash?.prev(); break;
-      case "open":
-        if (mode === "embodied") { if (!workAllowed()) return gate(); go("world"); }
-        else if (mode === "world") world?.open();
-        break;
-      case "back":
-        if (mode === "assistant") go("world");
-        else if (mode === "world") go("embodied");
-        break;
-      case "home": go("embodied"); break;
-      case "pause":
-        if (mode === "assistant") { if (source === "gesture") dash?.togglePause(); else dash?.pause(); nexusBus.log("DASH", dash?.paused ? "PAUSED" : "RUNNING"); }
-        break;
-      case "resume": if (mode === "assistant") { dash?.resume(); nexusBus.log("DASH", "RUNNING"); } break;
-      case "guest":
-        if (nexusBus.get().identity.status === "unknown") {
-          nexusBus.setIdentity({ status: "guest", name: null, method: "manual" });
-          nexusBus.log("GATE", "GUEST ACCESS", true);
-          if (nexusBus.get().booted) { voiceSession.setPrompt(NEXUS_GUEST_PROMPT); voiceSession.reconnect(); }
-        }
-        break;
-      case "show_help": setHelp((h) => !h); break;
-    }
-  }, [go, openCard]);
-  const handleRef = useRef(handle); handleRef.current = handle;
+  /* ---- intents: modeRules.ts decides what each means, and navigation.ts carries it out ---- */
+  const [navigation] = useState(() => createNavigation({
+    navigation: navigationRepository,
+    identity: identityRepository,
+    views: { world: () => worldRef.current, dashboard: () => dashRef.current, showCard: setOpenedCard },
+    log: activityLog,
+    help: { toggle: () => { setHelp((h) => !h); } },
+    scheduler,
+    requestGuest() {
+      nexusBus.setIdentity({ status: "guest", name: null, method: "manual" });
+      nexusBus.log("GATE", "GUEST ACCESS", true);
+      if (nexusBus.get().booted) { voiceSession.setPrompt(NEXUS_GUEST_PROMPT); voiceSession.reconnect(); }
+    },
+  }));
   useEffect(() => nexusBus.onIntent((i, src, text) => {
     if (src !== "speech" && src !== "model") nexusBus.reportCommand(text ?? describeIntent(i), src, true);
-    handleRef.current(i, src);
-  }), []);
+    navigation.handle(i, src);
+  }), [navigation]);
 
   /* ---- speech commands (Web Speech API) ---- */
   useEffect(() => speech.onText((text, isFinal) => {
@@ -194,7 +151,7 @@ export const NexusShell: FC = () => {
   return (
     <>
       <Queue />
-      <WorldView active={s.mode === "world"} onOpen={openCard} sceneRef={worldRef} />
+      <WorldView active={s.mode === "world"} onOpen={navigation.openCard} sceneRef={worldRef} />
       <DashboardView active={s.mode === "assistant"} card={openedCard} dashRef={dashRef} />
       <NexusHUD state={s} help={help} onCloseHelp={() => setHelp(false)} />
     </>
