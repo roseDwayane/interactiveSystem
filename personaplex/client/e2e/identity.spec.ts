@@ -1,7 +1,8 @@
 /* How the page decides who is talking, when it reconnects and how long it waits for the speaker
    service, on the real page. The expected values were observed before the shell was refactored,
    including behaviour that is thought to be wrong. Only a fix may change those it is about; the
-   fixes so far are for B4: only new results from after START count. */
+   fixes so far are for B4 (only new results from after START count) and B5 (a result that names
+   nobody clears the count). */
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Intent, IntentSource, NexusState } from "../src/nexus/types";
 import { nexusState, openHome, pressStart } from "./support/app";
@@ -427,6 +428,19 @@ heard("two results verify someone who has no voice profile", async ({ page, chat
   await check(page, chat, {
     ...verified("Alex", 0.61, "ID · ALEX ✓ 0.61"), connections: [closed(GATE), open(ALEX)],
     log: [STARTED, "GATE · IDENTITY LOCKED · ALEX 0.61 !", RECONNECTING],
+  });
+});
+
+/* repro/b5.spec.ts checks only the identity, and uses a silence. Here a voice is not recognised. */
+heard("a result that names nobody clears the count", async ({ page, chat, speaker, hear }) => {
+  expect(await hear("Sam", 0.6)).toEqual(UNKNOWN);
+  await speaker.send("unrecognised");
+  expect(await hear("Sam", 0.61)).toEqual(UNKNOWN);
+  await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
+  expect(await hear("Sam", 0.62)).toEqual(verified("Sam", 0.62, "ID · SAM ✓ 0.62"));
+  await check(page, chat, {
+    ...verified("Sam", 0.62, "ID · SAM ✓ 0.62"), connections: [closed(GATE), open(SAM)],
+    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.62 !", RECONNECTING],
   });
 });
 

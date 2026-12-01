@@ -143,12 +143,12 @@ describe("the speaker service's results", () => {
     expect(identity.get()).toBe(before);
   });
 
-  test("a result that names nobody does not restart the count (B5)", () => {
+  test("one that names nobody clears the count, so two more in a row are needed", () => {
     const { seen, hear } = setUpStarted();
-    for (const name of ["Sam", null]) hear(name, 0.6);
+    for (const name of ["Sam", null, "Sam"]) hear(name, 0.6);
     expect(seen()).toEqual([]);
-    hear("Sam", 0.6);
-    expect(seen()).toEqual(verified("Sam", "0.6"));
+    hear("Sam", 0.61);
+    expect(seen()).toEqual(verified("Sam", "0.61"));
   });
 
   test("a score below 0.35 does not verify, whatever the service's own threshold is (B6)", () => {

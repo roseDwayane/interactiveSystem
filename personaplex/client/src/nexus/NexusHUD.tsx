@@ -99,7 +99,7 @@ export const NexusHUD: FC<{ state: NexusState; help: boolean; onCloseHelp: () =>
               <tr><th>鍵盤</th><td>1 2 3 切模式 · ← → 切換 · Enter 打開 · Esc 返回 · P 暫停 · G 訪客 · C 鏡頭 · M 語音指令 · / 輸入指令 · H 本說明</td></tr>
             </tbody>
           </table>
-          <div className="note">身份驗證：按 START 後說幾句話，聲紋辨識在同一次對話中連續兩次認出同一人（分數 ≥ 0.35）即鎖定身份並以該人設重新連線；重送的結果不算；沒有登錄聲紋或沒有 relay 時自動以訪客進入。</div>
+          <div className="note">身份驗證：按 START 後說幾句話，聲紋辨識在同一次對話中連續兩次認出同一人（分數 ≥ 0.35）即鎖定身份並以該人設重新連線；中間有一次沒認出人就重新計算，重送的結果不算；沒有登錄聲紋或沒有 relay 時自動以訪客進入。</div>
         </div>
       )}
     </>

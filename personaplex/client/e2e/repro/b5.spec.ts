@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { openHome, pressStart } from "../support/app";
 import { prepareBrowser } from "../support/browser";
-import { expectSpeakerMessages, knownBug, shownIdentity } from "../support/knownBug";
+import { expectSpeakerMessages, shownIdentity } from "../support/knownBug";
 import { MockChat } from "../support/mockChat";
 import { MockSpeaker } from "../support/mockSpeaker";
 import { blockExternal } from "../support/network";
@@ -47,8 +47,5 @@ test("a result naming nobody restarts the count", async ({ page, context }) => {
     afterSecondSam: "unknown",
     afterThirdSam: "verified",
   };
-  knownBug("B5", observed, {
-    afterFirstSam: "unknown", afterNobody: "unknown", afterSecondSam: "verified", afterThirdSam: "verified",
-  });
   expect(observed).toEqual(target);
 });

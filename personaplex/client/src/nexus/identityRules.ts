@@ -1,6 +1,6 @@
 /* Who the user is. Once someone is verified or a guest, only a verified user's score can change.
-   Only new results from after START can verify someone. Known bugs that are still here: the
-   threshold is fixed (B6), and a result that names nobody does not restart the count (B5). */
+   Only new results from after START can verify someone. A known bug that is still here: the
+   threshold is fixed (B6). */
 import type { Identity, SpeakerEvidence } from "./types";
 
 const VERIFY_SCORE = 0.35;   // same as the relay's --speaker-threshold
@@ -31,10 +31,11 @@ export function updateScore(current: IdentityVerification, speaker: string | nul
 }
 
 /** Count a result for an unknown user, once. One from before START is never counted, not even when
-    it is sent again later. Another conversation starts the count again with this result, and so
-    does a gap in the numbers: a result was missed or incomplete, and it may have named someone
-    else. Only the last result needs a high enough score. While nobody is verified, the identity
-    stays the same object, even though the rest changes.
+    it is sent again later. The results that verify someone must be in a row: one that names
+    nobody clears the count. Another conversation starts it again with this result, and so does a
+    gap in the numbers: a result was missed or incomplete, and it may have named someone else. Only
+    the last result needs a high enough score. While nobody is verified, the identity stays the
+    same object, even though the rest changes.
 
     Only the newest result is remembered, which is enough for one conversation at a time (B7). */
 export function countEvidence(
@@ -44,11 +45,10 @@ export function countEvidence(
   const isSameConversation = current.last?.conversationId === conversationId;
   if (isSameConversation && seq <= current.last!.seq) return current;   // handled before, or older
   const handled = { ...current, hits: NO_HITS, last: { conversationId, seq } };
-  if (!started) return handled;
+  if (!started || !speaker) return handled;
 
   const isNext = isSameConversation && seq === current.last!.seq + 1;
   const before = isNext ? current.hits : NO_HITS;
-  if (!speaker) return { ...handled, hits: before };
   const hits = { name: speaker, n: before.name === speaker ? before.n + 1 : 1 };
   // a missing score must not pass, and every comparison with one is false
   const isVerified = hits.n >= VERIFY_HITS && score >= VERIFY_SCORE;

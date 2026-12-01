@@ -35,7 +35,7 @@ describe("counting", () => {
     ["0.35 is enough", [["Sam", 0.6], ["Sam", 0.349], ["Sam", 0.35]], [null, null, "Sam"]],
     ["a first result that is too low still counts", [["Sam", 0.1], ["Sam", 0.6]], [null, "Sam"]],
     ["another person restarts the count", [["Alex", 0.6], ["Sam", 0.6], ["Alex", 0.6], ["Alex", 0.6]], [null, null, null, "Alex"]],
-    ["a result that names nobody does not restart it (B5)", [["Sam", 0.6], [null, 0.2], ["Sam", 0.6]], [null, null, "Sam"]],
+    ["a result that names nobody clears the count", [["Sam", 0.6], [null, 0.2], ["Sam", 0.61], ["Sam", 0.62]], [null, null, null, "Sam"]],
     ["a missing score is too low", [["Sam", 0.6], ["Sam", undefined as unknown as number]], [null, null]],
     ["an empty name is nobody", [["", 0.6], ["", 0.6]], [null, null]],
   ])("%s", (_name, results, names) => { expect(after(...results)).toEqual(names); });
