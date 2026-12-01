@@ -7,7 +7,7 @@
 
 | 完成的 story | 有證據的 scenario | 其中自動測試 | 其中暫存副本演練 | 其中未重現紀錄 |
 |---|---:|---:|---:|---:|
-| Story 1、4、7 | 7/22 | 6 | 1 | 0 |
+| Story 1、4、5、7 | 9/22 | 8 | 1 | 0 |
 
 ## Story 1：一次檢查就知道既有行為是否改變
 
@@ -34,6 +34,15 @@
 | S3：連續兩筆新結果確認身份 | 自動測試 | `identity.spec.ts` 使用預設和自訂提示詞，`identityRules.test.ts`、`identityGate.test.ts` | 0.60、0.61 後變成 `verified`，並以 Sam 的 operator 提示詞重新連線一次 | `264af0d` |
 
 以上都使用合成資料，**沒有使用真實語音**。M2、M3、M8 仍未執行；執行前要重新啟動聲紋服務。同時有多個對話時，不在這些測試的保證範圍內（B7）。
+
+## Story 5：身份門檻只需設定一次
+
+| Scenario | 證據類型 | 證據 | 結果 | 受測版本 |
+|---|---|---|---|---|
+| S1：較低門檻會生效 | 自動測試 | 服務：`test_speaker_threshold.py`（門檻 0.30、分數 0.32）。網頁：`repro/b6.spec.ts`（兩筆 0.32）、`identity.spec.ts`（0.31、0.32）、`identityRules.test.ts`、`identityGate.test.ts` | 服務回傳 Sam；網頁變成 `verified` | 服務測試 `2c49b59`，在 `1d8e166` 重新執行；網頁 `1d8e166` |
+| S2：較高門檻會生效 | 自動測試 | 服務：`test_speaker_threshold.py`（門檻 0.40、分數 0.38）。網頁：`identity.spec.ts`（最像 Sam，分數 0.38、0.38、0.9，但姓名是 `null`）、`identityRules.test.ts`、`identityGate.test.ts`、`speakerClient.test.ts` | 服務的 `speaker` 是 `null`；網頁仍是 `unknown` | 同上 |
+
+服務和網頁分開測試，**沒有使用真實語音**。M2、M8 仍未執行。
 
 ## 失敗演練（1.7）
 
