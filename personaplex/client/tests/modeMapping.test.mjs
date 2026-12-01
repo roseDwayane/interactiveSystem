@@ -27,7 +27,7 @@ function workOut({ result, then }, { start, thenWorld }, before) {
 
     function perform(steps, card) {
       for (const { call, args, ms, run, when } of steps) {
-        if (when === "booted") continue;   // the recording page never starts a conversation
+        if (when) continue;   // the recording page has no voice session, so it has no prompt either
         const values = {
           $card: card, $title: card, $index: titles.indexOf(card), $mode: mode, $modes: modes,
           $paused: dashboard && paused ? "PAUSED" : "RUNNING",
@@ -96,8 +96,8 @@ test("calls and orders that the recordings do not fully show are as designed", (
   expect(mapping.actions.requestGuest).toStrictEqual([
     { call: "IdentityRepository.save", args: [{ status: "guest", name: null, method: "manual" }] },
     { call: "ActivityLog.write", args: ["GATE", "GUEST ACCESS", true] },
-    { call: "VoiceSessionPort.setPrompt", args: ["$guestPrompt"], when: "booted" },
-    { call: "VoiceSessionPort.reconnect", args: [], when: "booted" },
+    { call: "VoiceSessionPort.setPrompt", args: ["$guestPrompt"], when: "default prompt" },
+    { call: "VoiceSessionPort.reconnect", args: [], when: "default prompt and booted" },
   ]);
   expect(mapping.values.$guestPrompt).toBe("NEXUS_GUEST_PROMPT");
 });

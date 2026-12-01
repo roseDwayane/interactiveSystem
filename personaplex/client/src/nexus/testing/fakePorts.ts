@@ -102,12 +102,14 @@ export function fakeSession(): SessionStatus & { start(): void; update(): void }
   };
 }
 
-export function fakeVoice(record: Recorder, start: string | null = null): VoiceSessionPort {
+/** `type` stands for the prompt box: the user changes the prompt, and it is not a call. */
+export function fakeVoice(record: Recorder, start: string | null = null): VoiceSessionPort & { type(text: string | null): void } {
   let prompt = start;
   return {
     prompt: () => prompt,
     setPrompt: (...args) => { record("setPrompt", ...args); [prompt] = args; },
     reconnect: (...args) => { record("reconnect", ...args); },
+    type(text) { prompt = text; },
   };
 }
 

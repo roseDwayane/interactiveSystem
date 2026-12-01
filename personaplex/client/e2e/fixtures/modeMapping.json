@@ -1,6 +1,6 @@
 {
 "version": 1,
-"status": "DESIGNED, NOT RECORDED. Written in 7.1, before the shell changed and before modeRules.ts, navigation.ts and their interfaces existed, so that it cannot be fitted to the new code. It must not change during the refactor (Step 5 section 6.3). Only modeMatrix.json shows what the product does. tests/modeMapping.test.mjs checks that this mapping gives the same recordings; it does not run the product.",
+"status": "DESIGNED, NOT RECORDED. Written in 7.1, before the shell changed and before modeRules.ts, navigation.ts and their interfaces existed, so that it cannot be fitted to the new code. It must not change during the refactor (Step 5 section 6.3). After it, only a fix may change the part it is about; so far Story 6.2 changed requestGuest. Only modeMatrix.json shows what the product does. tests/modeMapping.test.mjs checks that this mapping gives the same recordings; it does not run the product.",
 "scope": [
   "rows has the same sections and ids as modeMatrix.json. result is what the first input leads to. then is what the second one leads to, in the rows that have a second one.",
   "Every row except those in opened is an answer from modeRules. World's onOpen is not an intent, so navigation carries out the opened results itself, without checking identity. It shows the card object that World passed to it, not one from the catalog.",
@@ -25,8 +25,8 @@
   "call is an operation of an interface in Step 2 or Step 3, and args are its arguments, in order. Leave out an argument that is not listed; do not pass undefined. Dashboard is what WorkViews.dashboard() returns. NavigationRepository.get, IdentityRepository.get, WorkViews.world and WorkViews.dashboard only read, so they are not listed.",
   "The arguments of save list only what changes. The rest of the saved object stays the same, such as the identity's score.",
   "Scheduler.schedule makes the calls in run, together and in order, after ms milliseconds.",
-  "when: booted means only after START (SessionStatus.booted()). If no voice session is registered, these calls do nothing. Otherwise reconnect also writes the VOICE entry, after it has asked for the new connection. VoiceSessionPort has prompt(), setPrompt(text) and reconnect() (Step 2 section 5).",
-  "requestGuest lists the calls and their order, not who makes them. navigation only asks: the Identity & Voice Session context changes the identity (Step 3). Whichever module makes the calls, they and their order stay the same, and booted() is read after GUEST ACCESS has been written."
+  "when: default prompt means only if VoiceSessionPort.prompt() was NEXUS_GATE_PROMPT, which is never so without a voice session. booted means only after START (SessionStatus.booted()). Story 6.2 changed these two conditions: before it, both calls needed only START, whatever the prompt was. reconnect also writes the VOICE entry, after it has asked for the new connection. VoiceSessionPort has prompt(), setPrompt(text) and reconnect() (Step 2 section 5).",
+  "requestGuest lists the calls and their order, not who makes them. navigation only asks: the Identity & Voice Session context changes the identity (Step 3). Whichever module makes the calls, they and their order stay the same, and prompt() and booted() are read after GUEST ACCESS has been written."
 ],
 "values": {
   "$card": "The card with the action's title, or the one that World passed to onOpen. A recording shows only its title.",
@@ -67,8 +67,8 @@
   "requestGuest": [
     {"call": "IdentityRepository.save", "args": [{"status": "guest", "name": null, "method": "manual"}]},
     {"call": "ActivityLog.write", "args": ["GATE", "GUEST ACCESS", true]},
-    {"call": "VoiceSessionPort.setPrompt", "args": ["$guestPrompt"], "when": "booted"},
-    {"call": "VoiceSessionPort.reconnect", "args": [], "when": "booted"}
+    {"call": "VoiceSessionPort.setPrompt", "args": ["$guestPrompt"], "when": "default prompt"},
+    {"call": "VoiceSessionPort.reconnect", "args": [], "when": "default prompt and booted"}
   ],
   "toggleHelp": [{"call": "HelpPanel.toggle", "args": []}]
 },
@@ -96,7 +96,7 @@
   "The order of entries in different lists, or of saves, shown cards, help changes, schedules and log entries. No single input changes the mode and also calls World or the dashboard without a delay. So the recordings do not show the order of showCard, saving and the MODE entry, the order of saving the guest and GUEST ACCESS, and whether the mode was saved before or after schedule. The one exception is the DASH text, which shows that pause or togglePause came before that entry.",
   "Whether the title or World was checked first, because both stop without a trace. Two rows do show that identity comes before each of them: embodied-unknown/open_card(NO SUCH CARD)/speech and embodied-unknown-no-world/open_card/speech.",
   "Real delays: only the ms requested. A second input sent partway through a delay, or a World replaced at that point, was not recorded either.",
-  "Whether a new guest keeps their score: it is always 0 here. Nothing about START, reconnecting (the test only checks that the booted calls are listed as designed), log times, the 10-entry limit, or entries other than GATE, MODE and DASH.",
+  "Whether a new guest keeps their score: it is always 0 here. Nothing about START, reconnecting (the test only checks that the calls with a condition are listed as designed), log times, the 10-entry limit, or entries other than GATE, MODE and DASH.",
   "The real World and dashboard. Inputs, sources and missing or replaced views are only recorded in the combinations that have a row."
 ],
 "rows": {

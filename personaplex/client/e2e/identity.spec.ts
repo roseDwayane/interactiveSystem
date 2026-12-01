@@ -2,7 +2,8 @@
    service, on the real page. The expected values were observed before the shell was refactored,
    including behaviour that is thought to be wrong. Only a fix may change those it is about; the
    fixes so far are for B4 (only new results from after START count), B5 (a result that names nobody
-   clears the count) and B6 (only the service has a threshold). */
+   clears the count) and B6 (only the service has a threshold). Story 6 also changes which prompt
+   guests use, so that they keep one they chose. */
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Intent, IntentSource, NexusState } from "../src/nexus/types";
 import { nexusState, openHome, pressStart } from "./support/app";
@@ -138,8 +139,8 @@ const WITH_PROMPT = [
     prompt: GATE,
     guestBeforeStart: {
       beforeStart: { ...CHOSE_GUEST, connections: [], log: ["GATE · GUEST ACCESS !"] },
-      box: GATE,
-      afterStart: { ...CHOSE_GUEST, connections: [open(GATE)], log: ["GATE · GUEST ACCESS !", STARTED] },
+      box: GUEST,
+      afterStart: { ...CHOSE_GUEST, connections: [open(GUEST)], log: ["GATE · GUEST ACCESS !", STARTED] },
     },
     guestAfterStart: {
       ...CHOSE_GUEST, connections: [closed(GATE), open(GUEST)], log: [STARTED, "GATE · GUEST ACCESS !", RECONNECTING],
@@ -164,7 +165,7 @@ const WITH_PROMPT = [
       afterStart: { ...CHOSE_GUEST, connections: [open(CUSTOM)], log: ["GATE · GUEST ACCESS !", STARTED] },
     },
     guestAfterStart: {
-      ...CHOSE_GUEST, connections: [closed(CUSTOM), open(GUEST)], log: [STARTED, "GATE · GUEST ACCESS !", RECONNECTING],
+      ...CHOSE_GUEST, connections: [open(CUSTOM)], log: [STARTED, "GATE · GUEST ACCESS !"],
     },
     noProfiles: {
       beforeStart: { ...MADE_GUEST, connections: [], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS"] },
@@ -559,7 +560,7 @@ test.describe("while the service is still loading", () => {
     await page.keyboard.press("g");
     await check(page, chat, { ...CHOSE_GUEST, connections: [], log: ["GATE · GUEST ACCESS !"] });
     await start(page);
-    const asGuest = { ...CHOSE_GUEST, connections: [open(GATE)], log: ["GATE · GUEST ACCESS !", STARTED] };
+    const asGuest = { ...CHOSE_GUEST, connections: [open(GUEST)], log: ["GATE · GUEST ACCESS !", STARTED] };
     await check(page, chat, asGuest);
     await service.status({ ready: true, profiles: [] });
     await check(page, chat, asGuest);
@@ -827,7 +828,7 @@ waiting("no wait starts when G was pressed before START", async ({ page, chat, c
   await clock.pass(6000);
   expect(await clock.seen()).toEqual(["guest"]);
   await clock.resume();
-  await check(page, chat, { ...CHOSE_GUEST, connections: [open(GATE)], log: ["GATE · GUEST ACCESS !", STARTED] });
+  await check(page, chat, { ...CHOSE_GUEST, connections: [open(GUEST)], log: ["GATE · GUEST ACCESS !", STARTED] });
 });
 
 waiting("once the wait has made the user a guest, a service that opens and hears Sam changes nothing", async ({ page, chat, service, clock }) => {

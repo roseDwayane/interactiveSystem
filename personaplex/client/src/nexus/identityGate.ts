@@ -4,7 +4,8 @@ import { becomeGuest, countEvidence, updateScore } from "./identityRules";
 import type {
   ActivityLog, IdentityRepository, Scheduler, SessionStatus, SpeakerSource, SpeakerStatus, TimerHandle, VoiceSessionPort,
 } from "./ports";
-import { NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
+import { promptForGuest } from "./promptPolicy";
+import { nexusOperatorPrompt } from "./prompts";
 
 const SPEAKER_WAIT_MS = 6000;   // no speaker service after this → guest
 
@@ -12,7 +13,7 @@ export type IdentityGatePorts = {
   identity: IdentityRepository;
   speaker: SpeakerSource;
   session: SessionStatus;
-  voice: Pick<VoiceSessionPort, "setPrompt" | "reconnect">;
+  voice: VoiceSessionPort;
   log: ActivityLog;
   scheduler: Scheduler;
 };
@@ -23,6 +24,14 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
   function reconnectWith(prompt: string) {
     voice.setPrompt(prompt);
     voice.reconnect();
+  }
+
+  /** Before START, the first conversation will use the new prompt, so nothing has to reconnect. */
+  function giveGuestPrompt() {
+    const prompt = promptForGuest(voice.prompt());
+    if (prompt === null) return;
+    voice.setPrompt(prompt);
+    if (session.booted()) voice.reconnect();
   }
 
   return {
@@ -73,7 +82,7 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
       if (!isUnknown()) return;
       identity.save(becomeGuest(identity.get(), "manual"));
       log.write("GATE", "GUEST ACCESS", true);
-      if (session.booted()) reconnectWith(NEXUS_GUEST_PROMPT);
+      giveGuestPrompt();
     },
   };
 }

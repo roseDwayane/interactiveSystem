@@ -5,7 +5,7 @@
 import { describe, expect, test } from "vitest";
 import { createIdentityGate } from "./identityGate";
 import type { SpeakerStatus } from "./ports";
-import { NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
+import { NEXUS_GATE_PROMPT, NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
 import { fakeIdentity, fakeScheduler, fakeSession, fakeSpeaker, fakeVoice } from "./testing/fakePorts";
 import type { Identity, SpeakerEvidence } from "./types";
 
@@ -21,13 +21,14 @@ function setUp(status: Partial<SpeakerStatus> = {}) {
     calls.push(`identity: ${now}/${name}/${score}/${method}`);
     session.update();
   });
+  // the home page starts with the default prompt
+  const voice = fakeVoice((method, ...args) => {
+    const [prompt] = args;
+    const name = prompt === NEXUS_GUEST_PROMPT ? "guest" : ["Sam", "Alex"].find((who) => prompt === nexusOperatorPrompt(who)) ?? prompt;
+    calls.push(args.length > 0 ? `${method}: ${name}` : method);
+  }, NEXUS_GATE_PROMPT);
   const gate = createIdentityGate({
-    identity, speaker, session,
-    voice: fakeVoice((method, ...args) => {
-      const [prompt] = args;
-      const name = prompt === NEXUS_GUEST_PROMPT ? "guest" : ["Sam", "Alex"].find((who) => prompt === nexusOperatorPrompt(who)) ?? prompt;
-      calls.push(args.length > 0 ? `${method}: ${name}` : method);
-    }),
+    identity, speaker, session, voice,
     log: { write(kind, text, hot) { calls.push(`log: ${kind} · ${text}${hot ? " !" : ""}`); session.update(); } },
     scheduler: {
       schedule(run, ms) { calls.push(`wait ${ms}`); return scheduler.schedule(run, ms); },
@@ -43,7 +44,7 @@ function setUp(status: Partial<SpeakerStatus> = {}) {
     return { conversationId, seq, speaker: name, score };
   };
   return {
-    gate, session, speaker, scheduler, identity, stop,
+    gate, session, speaker, scheduler, identity, voice, stop,
     /** What has happened since the last call. */
     seen: () => calls.splice(0),
     /** A new result. */
@@ -260,13 +261,40 @@ describe("no voice profiles", () => {
 });
 
 describe("choosing to be a guest", () => {
-  test("before START does not reconnect", () => {
+  test("before START sets the guest prompt, but does not reconnect", () => {
     const { gate, session, seen } = setUp(READY);
     gate.requestGuest();
-    expect(seen()).toEqual(CHOSE_GUEST);
+    expect(seen()).toEqual([...CHOSE_GUEST, "setPrompt: guest"]);
     session.start();
     gate.requestGuest();
     expect(seen()).toEqual([]);
+  });
+
+  test.each<[string, string | null]>([["one the user wrote", "Say good night."], ["the guest prompt", NEXUS_GUEST_PROMPT], ["none", null]])(
+    "keeps any other prompt and does not reconnect, before or after START: %s", (_name, prompt) => {
+      for (const started of [false, true]) {
+        const { gate, session, voice, seen } = setUp(READY);
+        voice.type(prompt);   // after the gate was created, as on the home page
+        if (started) session.start();
+        seen();
+        gate.requestGuest();
+        expect(seen()).toEqual(CHOSE_GUEST);
+        expect(voice.prompt()).toBe(prompt);
+      }
+    });
+
+  test("replaces the default prompt again if the user went back to it", () => {
+    const { gate, voice, seen } = setUp(READY);
+    for (const prompt of ["Say good night.", NEXUS_GATE_PROMPT]) voice.type(prompt);
+    gate.requestGuest();
+    expect(seen()).toEqual([...CHOSE_GUEST, "setPrompt: guest"]);
+  });
+
+  test("a verified user's prompt replaces even a custom one", () => {
+    const { voice, seen, hear } = setUpStarted();
+    voice.type("Say good night.");
+    for (const score of [0.6, 0.61]) hear("Sam", score);
+    expect(seen()).toEqual(verified("Sam", "0.61"));
   });
 
   test("after START sets the guest prompt, then reconnects", () => {
@@ -370,7 +398,7 @@ describe("the wait for the speaker service", () => {
   test("does not start for someone who is already known, and a later service changes nothing", () => {
     const { gate, session, speaker, seen, hear } = setUp();
     gate.requestGuest();
-    seen();
+    expect(seen()).toEqual([...CHOSE_GUEST, "setPrompt: guest"]);
     session.start();
     session.update();
     speaker.set(READY);

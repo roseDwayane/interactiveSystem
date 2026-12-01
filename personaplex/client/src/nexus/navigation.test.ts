@@ -116,7 +116,7 @@ function mappedCalls(row: Row, { result, then }: Mapped) {
     const from = mode, views: Record<string, string | null> = { WorldControls: world, Dashboard: dashboard };
     function perform(list: Step[], card?: string) {
       for (const { call, args = [], ms, run: later, when } of list) {
-        if (when === "booted") continue;   // these tests never start a session
+        if (when) continue;   // these tests have no voice session
         const values: Record<string, unknown> = {
           $card: card, $title: card, $index: titles.indexOf(card ?? ""), $mode: wanted.mode,
           $modes: `${from} → ${wanted.mode}`.toUpperCase(), $paused: dashboard && paused ? "PAUSED" : "RUNNING",

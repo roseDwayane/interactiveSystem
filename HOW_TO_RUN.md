@@ -35,6 +35,7 @@
 2. **身份確認**：按 START 後講幾句話，relay／server 的 ECAPA-TDNN 在**同一次對話中**連續兩次認出同一人（分數門檻由服務的 `--speaker-threshold` 決定，預設 0.35）→
    HUD 顯示 `ID · SAM ✓ 0.62`、記錄 `IDENTITY LOCKED`，並**自動以該人的 operator 人設重新連線**（人形散開再組合，模型會叫你的名字）。
    沒有登錄任何聲紋、或沒有聲紋服務：6 秒後自動以訪客進入；也可以說「訪客模式」或按 `G`。
+   說「訪客模式」或按 `G` 時，**只有預設的 gate 提示詞會換成訪客提示詞，自訂的提示詞會保留**。START 前只更換提示詞；START 後，提示詞改變時才會重新連線。
    未確認身份前，進入 World 的指令會被擋下（`GATE · IDENTITY REQUIRED`）。
 3. **進入 World**：說「進入工作模式」「開始工作」“let's work” / 揮手 / 捏一下 / `2`。
    模型若回 “Entering world mode.” 也會切換。
