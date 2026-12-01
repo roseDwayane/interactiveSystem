@@ -46,3 +46,6 @@ export type NexusState = {
   log: LogEntry[];
   booted: boolean;             // START pressed (audio context + conversation live)
 };
+
+/** Where the user is. The card stays set after leaving Assistant. */
+export type NavigationState = Pick<NexusState, "mode" | "openedCard">;

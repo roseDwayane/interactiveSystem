@@ -1,16 +1,17 @@
 /* The NEXUS bus: one small store for mode / identity / input status, plus an intent channel.
-   Scenes and trackers read it directly every frame; React subscribes for the HUD. */
+   Scenes and trackers read it directly every frame; React subscribes for the HUD. The ports below
+   give the application its own view of the same store. It must also load outside a browser:
+   app.tsx sets what depends on one. */
+import type { ActivityLog, IdentityRepository, NavigationRepository, SessionStatus } from "./ports";
 import type { Identity, InputState, Intent, IntentSource, Mode, NexusState } from "./types";
 
 type Listener = (s: NexusState) => void;
 type IntentListener = (intent: Intent, source: IntentSource, text?: string) => void;
 
-const browserLang = (navigator.language || "en-US").toLowerCase().startsWith("zh") ? "zh-TW" : "en-US";
-
 const state: NexusState = {
   mode: "embodied",
   identity: { status: "unknown", name: null, score: 0, method: "none" },
-  inputs: { camera: "off", speech: "off", speechLang: browserLang, cameraRequested: false, speechRequested: false },
+  inputs: { camera: "off", speech: "off", speechLang: "en-US", cameraRequested: false, speechRequested: false },
   openedCard: null,
   lastCommand: null,
   lastModelLine: "",
@@ -53,5 +54,24 @@ export const nexusBus = {
   reconnectWith: null as null | ((prompt: string) => void),
 };
 
-// debugging aid: inspect the shell state from the devtools console
-(window as unknown as { __nexus?: typeof nexusBus }).__nexus = nexusBus;
+/* ---- ports ---- */
+
+/** The mode and the card are saved together, with one notification. */
+export const navigationRepository: NavigationRepository = {
+  get: () => state,
+  save({ mode, openedCard }) { state.mode = mode; state.openedCard = openedCard; emit(); },
+};
+
+export const identityRepository: IdentityRepository = {
+  get: () => state.identity,
+  save(identity) { nexusBus.setIdentity(identity); },
+};
+
+export const activityLog: ActivityLog = {
+  write(kind, text, hot) { nexusBus.log(kind, text, hot); },
+};
+
+export const sessionStatus: SessionStatus = {
+  booted: () => state.booted,
+  onChange: (listener) => nexusBus.subscribe(() => { listener(); }),
+};

@@ -1,0 +1,62 @@
+/* What the application needs from the outside. The bus, the speaker client and NexusShell provide
+   it. Each comment says what must stay as it was before these interfaces existed. */
+import type { Dashboard } from "../dashboard/types";
+import type { CardData } from "../world/cardCatalog";
+import type { Identity, NavigationState } from "./types";
+
+/** `get` returns the current state itself, not a copy: after a save it has the new values. */
+export type NavigationRepository = {
+  get(): NavigationState;
+  save(state: NavigationState): void;
+};
+
+export type IdentityRepository = {
+  get(): Identity;
+  save(identity: Identity): void;
+};
+
+export type WorldControls = {
+  focus(index: number, options?: { quiet?: boolean }): void;
+  open(): void;
+  next(): void;
+  prev(): void;
+};
+
+/** The views that exist now, or null. They can be replaced at any time. */
+export type WorkViews = {
+  world(): WorldControls | null;
+  dashboard(): Dashboard | null;
+  showCard(card: CardData): void;
+};
+
+/** The HUD's log. `hot` entries are shown highlighted. */
+export type ActivityLog = { write(kind: string, text: string, hot?: boolean): void };
+
+export type HelpPanel = { toggle(): void };
+
+export type SpeakerStatus = {
+  available: boolean;   // the speaker service answered
+  ready: boolean;       // its model is loaded
+  profiles: string[];
+  result: { speaker: string | null; score: number } | null;   // the latest one
+};
+
+/** `subscribe` calls back at once, then after every message, even one that changes nothing. */
+export type SpeakerSource = {
+  get(): SpeakerStatus;
+  subscribe(listener: (status: SpeakerStatus) => void): () => void;
+};
+
+/** Whether START was pressed. `onChange` calls back at once, then after every update of the shared
+    state, not only when `booted` changes: any of them can start the wait for the speaker service. */
+export type SessionStatus = {
+  booted(): boolean;
+  onChange(listener: () => void): () => void;
+};
+
+export type TimerHandle = number & { __brand: "timer" };
+
+export type Scheduler = {
+  schedule(run: () => void, ms: number): TimerHandle;
+  cancel(handle: TimerHandle): void;
+};
