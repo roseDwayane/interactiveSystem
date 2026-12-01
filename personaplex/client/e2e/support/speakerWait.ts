@@ -24,6 +24,7 @@ export class HeldSpeaker {
   private socket: WebSocketRoute | null = null;
   private current: Status | null = null;
   private seq = 0;
+  private last: object | null = null;
 
   private constructor(private page: Page) {}
 
@@ -86,10 +87,17 @@ export class HeldSpeaker {
   /** A result that names nobody. */
   quiet() { return this.result(samples.quiet); }
 
+  /** Send the latest result again, as the service does for each new connection. */
+  again() { return this.send(this.last!); }
+
+  /** The service sent some results while this page was not connected. */
+  missed(count: number) { this.seq += count; }
+
   /** A new result: its own seq, and a later time than any before it. */
   private result(message: object) {
     const t = samples.recognised.t + 0.5 * this.seq++;
-    return this.send({ ...message, t, conversationId: "conversation-1", seq: this.seq });
+    this.last = { ...message, t, conversationId: "conversation-1", seq: this.seq };
+    return this.send(this.last);
   }
 
   /** Returns once the page has received the message. */

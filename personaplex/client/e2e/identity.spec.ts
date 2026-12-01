@@ -1095,7 +1095,8 @@ waiting("a result naming nobody or someone else also cancels the wait", async ({
   await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
 });
 
-waiting("one result for Sam before the service closes and one after it opens again verify Sam", async ({ page, chat, service, clock }) => {
+/* The service sends its latest result again when the page connects again. */
+waiting("after the service closes and opens again, a repeated result does not count, but the next one does", async ({ page, chat, service, clock }) => {
   const stillUnknown = async (...steps: string[]) => {
     expect(await clock.seen()).toEqual(["unknown", ...steps]);
     expect(await shown(page)).toEqual(UNKNOWN);
@@ -1116,6 +1117,10 @@ waiting("one result for Sam before the service closes and one after it opens aga
   await stillUnknown();
   await service.status(SAM_READY);
   await stillUnknown();
+  for (let i = 0; i < 2; i++) {
+    await service.again();
+    await stillUnknown();
+  }
 
   await service.hear("Sam", 0.61);
   expect(await clock.seen()).toEqual(["verified"]);
@@ -1124,5 +1129,29 @@ waiting("one result for Sam before the service closes and one after it opens aga
   await check(page, chat, {
     ...verified("Sam", 0.61, "ID · SAM ✓ 0.61"), connections: [closed(GATE), open(SAM)],
     log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.61 !", RECONNECTING],
+  });
+});
+
+waiting("results missed while the service was closed start the count again", async ({ page, chat, service, clock }) => {
+  await service.open();
+  await service.status(SAM_READY);
+  await start(page);
+  await service.hear("Sam", 0.6);
+  expect(await clock.seen()).toEqual(["unknown", "starts at 0", "is cancelled at 0"]);
+  await service.close();
+  service.missed(2);   // they may have named someone else
+  await clock.pass(2000);
+  await service.open();
+  await service.status(SAM_READY);
+  await service.hear("Sam", 0.61);
+  expect(await clock.seen()).toEqual(["unknown"]);
+  expect(await shown(page)).toEqual(UNKNOWN);
+
+  await service.hear("Sam", 0.62);
+  expect(await clock.seen()).toEqual(["verified"]);
+  await clock.resume();
+  await check(page, chat, {
+    ...verified("Sam", 0.62, "ID · SAM ✓ 0.62"), connections: [closed(GATE), open(SAM)],
+    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.62 !", RECONNECTING],
   });
 });

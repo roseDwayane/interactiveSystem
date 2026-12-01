@@ -134,6 +134,12 @@ describe("the speaker service's results", () => {
     expect(seen()).toEqual(verified("Sam", "0.61"));
   });
 
+  test("ones from two conversations that take turns verify nobody (B7)", () => {
+    const { seen, hear } = setUpStarted();
+    for (let i = 0; i < 3; i++) for (const conversation of ["A", "B"]) hear("Sam", 0.6, conversation);
+    expect(seen()).toEqual([]);
+  });
+
   test("one without complete evidence is ignored", () => {
     const { speaker, seen, hear, identity } = setUpStarted();
     hear("Sam", 0.6);

@@ -113,6 +113,7 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 
 ## 已知限制
 
+- **同時只能有一個對話。** 聲紋服務會把所有對話的聲音放在一起辨識，也無法分辨結果屬於哪個瀏覽器。**多人同時使用，或同時開啟多個分頁進行對話時，可能混淆身份**。`conversationId` 和 `seq` 只能防止在同一個對話中重複計算，不能解決這個問題。這項風險尚未用真實語音重現。
 - 語音指令用的是瀏覽器內建辨識（Chrome 會送到 Google），離線時會自動關閉並在 HUD 顯示 `ASR ERROR`；此時仍可靠模型確認句、手勢與鍵盤操作。
 - PersonaPlex 的人設在連線時固定，所以身份確認後是「重新連線」換人設，約 5 秒的散開／重組動畫，對話脈絡會重置。
 - Assistant 的儀表板內容（Closed-Loop Discovery）目前每張卡都一樣，只有標題換；要做每張卡不同的內容，從 `dashboard.ts` 的 `TIMELINE`／`TEMPLATE` 開始分支。
