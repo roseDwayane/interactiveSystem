@@ -1,5 +1,7 @@
 /* Subscribes to the relay's /api/speaker websocket (who is talking right now).
    Silently idle when the page is not served by the relay (direct-to-remote mode). */
+import type { SpeakerSource, SpeakerStatus } from "../nexus/ports";
+import type { SpeakerEvidence } from "../nexus/types";
 
 export type SpeakerResult = {
   speaker: string | null;   // enrolled name, or null when unknown / silent
@@ -9,6 +11,8 @@ export type SpeakerResult = {
   scores?: Record<string, number>;
   no_profiles?: boolean;
   t: number;
+  conversationId?: string;  // missing from a speaker service that was not restarted after an update
+  seq?: number;             // counts up from 1 within the conversation
 };
 export type SpeakerState = {
   available: boolean;       // the relay answered on /api/speaker
@@ -58,6 +62,28 @@ export const speakerClient = {
     listeners.add(l); l(state);
     return () => { listeners.delete(l); };
   },
+};
+
+/* ---- for the identity gate ---- */
+
+/** Only a complete result may identify anyone. The message is JSON from outside, so its fields may
+    be missing or have other types, whatever SpeakerResult says. */
+export function toEvidence(result: SpeakerResult | null): SpeakerEvidence | null {
+  if (!result) return null;
+  const { conversationId, seq, speaker, score } = result;
+  if (typeof conversationId !== "string" || conversationId === "") return null;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1) return null;
+  if (typeof speaker !== "string" && speaker !== null) return null;
+  if (!Number.isFinite(score)) return null;
+  return { conversationId, seq, speaker, score };
+}
+
+const toStatus = ({ available, ready, profiles, result }: SpeakerState): SpeakerStatus =>
+  ({ available, ready, profiles, evidence: toEvidence(result) });
+
+export const speakerSource: SpeakerSource = {
+  get: () => toStatus(state),
+  subscribe: (listener) => speakerClient.subscribe((now) => { listener(toStatus(now)); }),
 };
 
 /* ---- enrollment helpers (REST on the relay) ---- */

@@ -22,7 +22,7 @@ import { transcript } from "./transcript";
 import { speech } from "./speech";
 import { voiceSession } from "./voiceSession";
 import { inputs } from "./inputs";
-import { speakerClient } from "../speaker/speakerClient";
+import { speakerSource } from "../speaker/speakerClient";
 import type { NexusState } from "./types";
 import { NexusHUD } from "./NexusHUD";
 import "./nexus.css";
@@ -47,7 +47,7 @@ export const NexusShell: FC = () => {
   /* ---- identity: identityGate.ts decides who the user is ---- */
   const [identityGate] = useState(() => createIdentityGate({
     identity: identityRepository,
-    speaker: speakerClient,
+    speaker: speakerSource,
     session: sessionStatus,
     voice: voiceSession,
     log: activityLog,

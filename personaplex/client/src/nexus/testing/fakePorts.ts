@@ -1,7 +1,7 @@
 /* Stand-ins for the ports, for unit tests. Time only moves when a test moves it. */
 import type { Dashboard } from "../../dashboard/types";
 import type { CardData } from "../../world/cardCatalog";
-import type { IdentityVerification } from "../identityRules";
+import { newVerification } from "../identityRules";
 import type {
   ActivityLog, HelpPanel, IdentityRepository, NavigationRepository, Scheduler, SessionStatus, SpeakerSource,
   SpeakerStatus, TimerHandle, VoiceSessionPort, WorkViews, WorldControls,
@@ -16,7 +16,7 @@ export function fakeNavigation(start: NavigationState): NavigationRepository {
 
 /** Like the bus, `changed` is called only when the identity is another object. */
 export function fakeIdentity(start: Identity, changed: () => void = () => {}): IdentityRepository {
-  let current: IdentityVerification = { identity: start, hits: { name: "", n: 0 } };
+  let current = newVerification(start);
   return {
     get: () => current,
     save(next) {
@@ -77,14 +77,15 @@ export function fakeViews(current: FakeViews["current"]): FakeViews {
   };
 }
 
-/** `set` also tells the subscribers when nothing changes, as every message does. */
+/** Like speakerSource, every status is a new object, so one that was kept gets out of date. `set`
+    also tells the subscribers when nothing changes, as every message does. */
 export function fakeSpeaker(start: Partial<SpeakerStatus> = {}): SpeakerSource & { set(change?: Partial<SpeakerStatus>): void } {
-  const status: SpeakerStatus = { available: false, ready: false, profiles: [], result: null, ...start };
+  const status: SpeakerStatus = { available: false, ready: false, profiles: [], evidence: null, ...start };
   const listeners = new Set<(status: SpeakerStatus) => void>();
   return {
-    get: () => status,
-    subscribe(listener) { listeners.add(listener); listener(status); return () => { listeners.delete(listener); }; },
-    set(change = {}) { Object.assign(status, change); listeners.forEach((listener) => { listener(status); }); },
+    get: () => ({ ...status }),
+    subscribe(listener) { listeners.add(listener); listener({ ...status }); return () => { listeners.delete(listener); }; },
+    set(change = {}) { Object.assign(status, change); listeners.forEach((listener) => { listener({ ...status }); }); },
   };
 }
 

@@ -1,6 +1,6 @@
 /* Decides who the user is, from the speaker service and the wait for it, and reconnects the voice
    session with a prompt for that user. The identity is always saved first, then logged. */
-import { becomeGuest, countResult, updateScore } from "./identityRules";
+import { becomeGuest, countEvidence, updateScore } from "./identityRules";
 import type {
   ActivityLog, IdentityRepository, Scheduler, SessionStatus, SpeakerSource, SpeakerStatus, TimerHandle, VoiceSessionPort,
 } from "./ports";
@@ -32,8 +32,8 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
          another. It is not cleared when the wait ends, so only a service can allow a new one. */
       let timer: TimerHandle | null = null;
 
-      const stopSpeaker = speaker.subscribe(({ available, ready, profiles, result }: SpeakerStatus) => {
-        if (result) identity.save(updateScore(identity.get(), result.speaker, result.score));
+      const stopSpeaker = speaker.subscribe(({ available, ready, profiles, evidence }: SpeakerStatus) => {
+        if (evidence) identity.save(updateScore(identity.get(), evidence.speaker, evidence.score));
         if (!isUnknown() || !available) return;
         if (timer !== null) { scheduler.cancel(timer); timer = null; }
 
@@ -42,14 +42,14 @@ export function createIdentityGate({ identity, speaker, session, voice, log, sch
           log.write("GATE", "NO VOICE PROFILES · GUEST ACCESS", false);
           return;
         }
-        if (!result) return;
-        // every message counts the latest result again, even one that only has a new status (B4)
-        const next = countResult(identity.get(), result.speaker, result.score);
+        // this is the latest result again if the message only had a new status
+        if (!evidence) return;
+        const next = countEvidence(identity.get(), evidence, session.booted());
         identity.save(next);
         const { status, name, score } = next.identity;
         if (status !== "verified" || name === null) return;
         log.write("GATE", `IDENTITY LOCKED · ${name.toUpperCase()} ${score.toFixed(2)}`, true);
-        reconnectWith(nexusOperatorPrompt(name));   // also before START (B4)
+        reconnectWith(nexusOperatorPrompt(name));
       });
 
       const stopSession = session.onChange(() => {

@@ -32,7 +32,7 @@
 
 1. **START**：要麥克風；勾選的話同時開鏡頭（MediaPipe 由 CDN 載入，第一次約 10 MB）與語音指令。
    人形組合完成後 NEXUS 以「gate」人設開口：打招呼、請你說名字。
-2. **身份確認**：你講幾句話，relay／server 的 ECAPA-TDNN 連續兩次認出同一人（分數 ≥ 0.35）→
+2. **身份確認**：按 START 後講幾句話，relay／server 的 ECAPA-TDNN 在**同一次對話中**連續兩次認出同一人（分數 ≥ 0.35）→
    HUD 顯示 `ID · SAM ✓ 0.62`、記錄 `IDENTITY LOCKED`，並**自動以該人的 operator 人設重新連線**（人形散開再組合，模型會叫你的名字）。
    沒有登錄任何聲紋、或沒有聲紋服務：6 秒後自動以訪客進入；也可以說「訪客模式」或按 `G`。
    未確認身份前，進入 World 的指令會被擋下（`GATE · IDENTITY REQUIRED`）。
@@ -195,6 +195,7 @@ python remote_proxy.py --remote https://personaplex.fixcollege.xyz --api-key 你
 其他程式可以連 `ws://localhost:8998/api/speaker` 收 JSON（`{"type":"speaker","speaker":"Sam","score":0.62,...,"conversationId":"…","seq":7}`）。
 - 每次對話都有不同的 `conversationId`；同一個對話中的 `seq` 從 1 開始遞增。**兩者都相同，就是同一筆結果**，例如連線中斷後重送的結果。
 - 對話進行中加入，會先收到 `status`，如果已有結果，再收到最新一筆。對話結束時會先清除結果再通知，所以**之後加入的連線不會收到已結束對話的結果**。
+- 網頁只計算 START 之後的新結果。重送的結果不算；換成新的對話，或 `seq` 不連續（代表中間漏掉了結果），就從這一筆重新計數。**缺少 `conversationId`、`seq`、`speaker` 或 `score` 的結果不能用來確認身份**，所以沒有重新啟動的舊版服務無法確認身份；可以按 `G` 以訪客進入。
 - 修改 `speaker_service.py` 後，**要重新啟動 `./nexus.sh local` 或 `remote` 才會生效**。
 
 限制：PersonaPlex 的 text prompt 連線時就固定了，模型本身不會因此知道是誰；要讓它用不同人設回應，

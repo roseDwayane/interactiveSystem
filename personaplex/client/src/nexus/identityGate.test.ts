@@ -1,13 +1,13 @@
 /* How the user becomes verified or a guest, when the page reconnects, and how it waits for the
    speaker service. This includes behaviour that is thought to be wrong. As on the page, every new identity and every log entry
-   updates the shared state, and any update can start the wait. identity.spec.ts records the same
-   sequences on the real page. */
+   updates the shared state, and any update can start the wait. identity.spec.ts checks some of
+   these sequences on the real page. */
 import { describe, expect, test } from "vitest";
 import { createIdentityGate } from "./identityGate";
 import type { SpeakerStatus } from "./ports";
 import { NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
 import { fakeIdentity, fakeScheduler, fakeSession, fakeSpeaker, fakeVoice } from "./testing/fakePorts";
-import type { Identity } from "./types";
+import type { Identity, SpeakerEvidence } from "./types";
 
 const UNKNOWN: Identity = { status: "unknown", name: null, score: 0, method: "none" };
 const READY = { available: true, ready: true, profiles: ["Sam"] };
@@ -35,13 +35,33 @@ function setUp(status: Partial<SpeakerStatus> = {}) {
     },
   });
   const stop = gate.start();
+  // each conversation numbers its results from 1
+  const numbers = new Map<string, number>();
+  const evidence = (name: string | null, score: number, conversationId = "A"): SpeakerEvidence => {
+    const seq = (numbers.get(conversationId) ?? 0) + 1;
+    numbers.set(conversationId, seq);
+    return { conversationId, seq, speaker: name, score };
+  };
   return {
     gate, session, speaker, scheduler, identity, stop,
     /** What has happened since the last call. */
     seen: () => calls.splice(0),
-    hear: (name: string | null, score: number) => { speaker.set({ result: { speaker: name, score } }); },
+    /** A new result. */
+    hear: (name: string | null, score: number, conversationId?: string) => {
+      speaker.set({ evidence: evidence(name, score, conversationId) });
+    },
+    evidence,
     status: () => identity.get().identity.status,
   };
+}
+
+/** The same after START, when a message has cancelled the wait. */
+function setUpStarted(status: Partial<SpeakerStatus> = READY) {
+  const it = setUp(status);
+  it.session.start();
+  it.speaker.set();
+  expect(it.seen()).toEqual(["wait 6000", "cancel"]);
+  return it;
 }
 
 const verified = (name: string, score: string) => [
@@ -53,32 +73,78 @@ const NO_SERVICE = ["identity: guest/null/0/none", "log: GATE · NO SPEAKER SERV
 const CHOSE_GUEST = ["identity: guest/null/0/manual", "log: GATE · GUEST ACCESS !"];
 
 describe("the speaker service's results", () => {
-  test.each([true, false])("two for Sam save, log, set the prompt and reconnect (START pressed: %s)", (started) => {
+  test("two for Sam after START save, log, set the prompt and reconnect, once", () => {
     const { session, seen, hear } = setUp(READY);
-    if (started) session.start();
-    seen();
+    session.start();
+    expect(seen()).toEqual(["wait 6000"]);
     hear("Sam", 0.6);
-    expect(seen()).toEqual(started ? ["cancel"] : []);
+    expect(seen()).toEqual(["cancel"]);
     hear("Sam", 0.614);
     expect(seen()).toEqual(verified("Sam", "0.614"));
   });
 
-  test("a status counts the latest result again (B4), even if it removes Sam's profile", () => {
-    const { speaker, seen, hear } = setUp(READY);
+  test("a status does not count the latest result again, even if it removes Sam's profile", () => {
+    const { speaker, seen, hear } = setUpStarted();
     hear("Sam", 0.6);
-    speaker.set({ profiles: ["Alex"] });
-    expect(seen()).toEqual(verified("Sam", "0.6"));
+    for (const profiles of [["Sam", "Alex"], ["Alex"]]) speaker.set({ profiles });
+    expect(seen()).toEqual([]);
+    hear("Sam", 0.61);
+    expect(seen()).toEqual(verified("Sam", "0.61"));
   });
 
-  test("a result from before START counts when it arrives with the first status (B4)", () => {
-    const { speaker, seen } = setUp({ ...READY, result: { speaker: "Sam", score: 0.6 } });
-    expect(seen()).toEqual([]);
+  test("none from before START count, even when the latest one is sent again after START", () => {
+    const { session, speaker, seen, hear } = setUp(READY);
+    for (const score of [0.6, 0.61, 0.62]) hear("Sam", score);
     speaker.set();
-    expect(seen()).toEqual(verified("Sam", "0.6"));
+    expect(seen()).toEqual([]);
+    session.start();
+    for (let i = 0; i < 2; i++) speaker.set();
+    hear("Sam", 0.63);
+    expect(seen()).toEqual(["wait 6000", "cancel"]);
+    hear("Sam", 0.64);
+    expect(seen()).toEqual(verified("Sam", "0.64"));
+  });
+
+  test("one that was there when the page connected does not count after START", () => {
+    const stale = { conversationId: "before", seq: 9, speaker: "Sam", score: 0.6 };
+    const { session, speaker, seen } = setUp({ ...READY, evidence: stale });
+    speaker.set({ evidence: { ...stale } });
+    session.start();
+    for (let i = 0; i < 3; i++) speaker.set({ evidence: { ...stale } });
+    expect(seen()).toEqual(["wait 6000", "cancel"]);
+  });
+
+  test("ones missed while the service was closed start the count again", () => {
+    const { speaker, seen, hear, evidence } = setUpStarted();
+    hear("Sam", 0.6);
+    speaker.set({ available: false, evidence: null });
+    for (const name of ["Alex", "Alex"]) evidence(name, 0.6);   // sent, but not to this page
+    speaker.set({ available: true });
+    hear("Sam", 0.61);
+    expect(seen()).toEqual([]);
+    hear("Sam", 0.62);
+    expect(seen()).toEqual(verified("Sam", "0.62"));
+  });
+
+  test("another conversation starts the count again", () => {
+    const { seen, hear } = setUpStarted();
+    for (const conversation of ["A", "B"]) hear("Sam", 0.6, conversation);
+    expect(seen()).toEqual([]);
+    hear("Sam", 0.61, "B");
+    expect(seen()).toEqual(verified("Sam", "0.61"));
+  });
+
+  test("one without complete evidence is ignored", () => {
+    const { speaker, seen, hear, identity } = setUpStarted();
+    hear("Sam", 0.6);
+    const before = identity.get();
+    for (let i = 0; i < 3; i++) speaker.set({ evidence: null });
+    expect(seen()).toEqual([]);
+    expect(identity.get()).toBe(before);
   });
 
   test("a result that names nobody does not restart the count (B5)", () => {
-    const { seen, hear } = setUp(READY);
+    const { seen, hear } = setUpStarted();
     for (const name of ["Sam", null]) hear(name, 0.6);
     expect(seen()).toEqual([]);
     hear("Sam", 0.6);
@@ -86,7 +152,7 @@ describe("the speaker service's results", () => {
   });
 
   test("a score below 0.35 does not verify, whatever the service's own threshold is (B6)", () => {
-    const { seen, hear } = setUp(READY);
+    const { seen, hear } = setUpStarted();
     for (const score of [0.32, 0.34, 0.349]) hear("Sam", score);
     expect(seen()).toEqual([]);
     hear("Sam", 0.35);
@@ -94,29 +160,30 @@ describe("the speaker service's results", () => {
   });
 
   test("someone without a profile can be verified", () => {
-    const { seen, hear } = setUp(READY);
+    const { seen, hear } = setUpStarted();
     for (const score of [0.6, 0.61]) hear("Alex", score);
     expect(seen()).toEqual(verified("Alex", "0.61"));
   });
 
-  test("the count survives START, and the service closing and opening again", () => {
-    const { session, speaker, seen, hear } = setUp(READY);
-    hear("Sam", 0.6);
-    session.start();
-    speaker.set({ available: false, result: null });
+  test("the count survives the service closing and opening again, but the result it sends again does not count", () => {
+    const { speaker, seen, hear, evidence } = setUpStarted();
+    const first = evidence("Sam", 0.6);
+    speaker.set({ evidence: first });
+    speaker.set({ available: false, evidence: null });
     speaker.set({ available: true });
-    speaker.set();
-    seen();
+    for (let i = 0; i < 3; i++) speaker.set({ evidence: { ...first } });
+    expect(seen()).toEqual([]);
     hear("Sam", 0.61);
     expect(seen()).toEqual(verified("Sam", "0.61"));
   });
 
   test("nothing counts while the service is not available, but it does while it is loading", () => {
-    const { speaker, seen, hear } = setUp();
+    const { session, speaker, seen, hear } = setUp();
+    session.start();
     for (let i = 0; i < 3; i++) hear("Sam", 0.6);
-    expect(seen()).toEqual([]);
-    speaker.set({ available: true });
-    expect(seen()).toEqual([]);
+    expect(seen()).toEqual(["wait 6000"]);
+    speaker.set({ available: true });   // with the latest result
+    expect(seen()).toEqual(["cancel"]);
     hear("Sam", 0.61);
     expect(seen()).toEqual(verified("Sam", "0.61"));
   });
@@ -129,7 +196,7 @@ describe("the speaker service's results", () => {
     hear("Sam", 0.2);
     expect(seen()).toEqual(["identity: verified/Sam/0.2/voice"]);
     for (const name of ["Alex", "Alex", null]) hear(name, 0.9);
-    speaker.set({ profiles: [], result: null });
+    speaker.set({ profiles: [], evidence: null });
     gate.requestGuest();
     session.update();
     speaker.set({ available: false });
@@ -138,6 +205,9 @@ describe("the speaker service's results", () => {
     // even while the service is not available
     hear("Sam", 0.7);
     expect(seen()).toEqual(["identity: verified/Sam/0.7/voice"]);
+    // and in the conversation that the reconnect started, whose numbers start again at 1
+    hear("Sam", 0.8, "B");
+    expect(seen()).toEqual(["identity: verified/Sam/0.8/voice"]);
   });
 });
 

@@ -1,6 +1,7 @@
 /* How the page decides who is talking, when it reconnects and how long it waits for the speaker
-   service, on the real page. Every expected value was observed before the shell was refactored,
-   including behaviour that is thought to be wrong. */
+   service, on the real page. The expected values were observed before the shell was refactored,
+   including behaviour that is thought to be wrong. Only a fix may change those it is about; the
+   fixes so far are for B4: only new results from after START count. */
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Intent, IntentSource, NexusState } from "../src/nexus/types";
 import { nexusState, openHome, pressStart } from "./support/app";
@@ -147,15 +148,10 @@ const WITH_PROMPT = [
       box: GATE,
       afterStart: { ...MADE_GUEST, connections: [open(GATE)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] },
     },
-    verifiedBeforeStart: {
-      beforeStart: {
-        ...verified("Sam", 0.61, "ID · SAM ✓ 0.61"), connections: [], log: ["GATE · IDENTITY LOCKED · SAM 0.61 !", RECONNECTING],
-      },
-      box: SAM,
-      afterStart: {
-        ...verified("Sam", 0.61, "ID · SAM ✓ 0.61"), connections: [open(SAM)],
-        log: ["GATE · IDENTITY LOCKED · SAM 0.61 !", RECONNECTING, STARTED],
-      },
+    heardBeforeStart: {
+      beforeStart: { ...UNKNOWN, connections: [], log: [] },
+      box: GATE,
+      afterStart: { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] },
     },
   },
   {
@@ -174,20 +170,15 @@ const WITH_PROMPT = [
       box: GATE,
       afterStart: { ...MADE_GUEST, connections: [open(CUSTOM)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED] },
     },
-    verifiedBeforeStart: {
-      beforeStart: {
-        ...verified("Sam", 0.61, "ID · SAM ✓ 0.61"), connections: [], log: ["GATE · IDENTITY LOCKED · SAM 0.61 !", RECONNECTING],
-      },
-      box: SAM,
-      afterStart: {
-        ...verified("Sam", 0.61, "ID · SAM ✓ 0.61"), connections: [open(SAM)],
-        log: ["GATE · IDENTITY LOCKED · SAM 0.61 !", RECONNECTING, STARTED],
-      },
+    heardBeforeStart: {
+      beforeStart: { ...UNKNOWN, connections: [], log: [] },
+      box: CUSTOM,
+      afterStart: { ...UNKNOWN, connections: [open(CUSTOM)], log: [STARTED] },
     },
   },
 ];
 
-for (const { name, prompt, guestBeforeStart, guestAfterStart, noProfiles, verifiedBeforeStart } of WITH_PROMPT) {
+for (const { name, prompt, guestBeforeStart, guestAfterStart, noProfiles, heardBeforeStart } of WITH_PROMPT) {
   test.describe(`with ${name}`, () => {
     test("G before START", async ({ page, chat }) => {
       const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
@@ -227,9 +218,9 @@ for (const { name, prompt, guestBeforeStart, guestAfterStart, noProfiles, verifi
       await check(page, chat, noProfiles.afterStart);
     });
 
-    // repro/b4.spec.ts counts one replayed result twice, the second time because of a status. Here
-    // two new results arrive, and the whole log, the prompt box and every connection are checked.
-    test("two results for Sam before START", async ({ page, chat }) => {
+    // repro/b4.spec.ts sends one old result and then a status. Here two new results arrive, and the
+    // whole log, the prompt box and every connection are checked.
+    test("two results for Sam before START do not count, not even after it", async ({ page, chat }) => {
       const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
       await openHome(page);
       await speaker.delivered();
@@ -239,11 +230,17 @@ for (const { name, prompt, guestBeforeStart, guestAfterStart, noProfiles, verifi
       await expect(promptBox(page)).toHaveValue(prompt);
 
       await speaker.hear("Sam", 0.61);
-      await check(page, chat, verifiedBeforeStart.beforeStart);
-      await expect(promptBox(page)).toHaveValue(verifiedBeforeStart.box);
+      await check(page, chat, heardBeforeStart.beforeStart);
+      await expect(promptBox(page)).toHaveValue(heardBeforeStart.box);
 
       await start(page);
-      await check(page, chat, verifiedBeforeStart.afterStart);
+      await check(page, chat, heardBeforeStart.afterStart);
+      // the page looks at the latest result again
+      await speaker.setProfiles(["Sam", "Alex"]);
+      await check(page, chat, heardBeforeStart.afterStart);
+      // a new one of the same conversation is the first that counts
+      await speaker.hear("Sam", 0.62);
+      await check(page, chat, heardBeforeStart.afterStart);
     });
   });
 }
@@ -266,7 +263,8 @@ test("two results for Sam after START, with a custom prompt", async ({ page, cha
   });
 });
 
-test("one result for Sam before START and one after it verify Sam", async ({ page, chat }) => {
+/* As in the real order, the result after START is from a new conversation. */
+test("one result for Sam before START and one after it do not verify Sam, but the next one does", async ({ page, chat }) => {
   const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
   await openHome(page);
   await speaker.delivered();
@@ -276,12 +274,14 @@ test("one result for Sam before START and one after it verify Sam", async ({ pag
   await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
   speaker.startConversation();
   await speaker.hear("Sam", 0.61);
+  await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
+  await speaker.hear("Sam", 0.62);
   await check(page, chat, {
-    ...verified("Sam", 0.61, "ID · SAM ✓ 0.61"), connections: [closed(GATE), open(SAM)],
-    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.61 !", RECONNECTING],
+    ...verified("Sam", 0.62, "ID · SAM ✓ 0.62"), connections: [closed(GATE), open(SAM)],
+    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.62 !", RECONNECTING],
   });
-  // a new socket would have received the first result again
-  expect((await socketCounts(page, "/api/speaker")).map((socket) => [socket.opened, socket.received, socket.closed])).toEqual([[1, 3, 0]]);
+  // a new socket would have received an earlier result again
+  expect((await socketCounts(page, "/api/speaker")).map((socket) => [socket.opened, socket.received, socket.closed])).toEqual([[1, 4, 0]]);
 });
 
 test("removing the last voice profile makes an unknown user a guest", async ({ page, chat }) => {
@@ -318,8 +318,7 @@ test("no speaker service, with a custom prompt", async ({ page, chat }) => {
   expect((await sockets()).filter((socket) => socket.opened > 0)).toEqual([]);
 });
 
-/* G only reconnects once `booted` is set. Verification does not check it, so it can ask to
-   reconnect before START (repro/b4.spec.ts). */
+/* G only reconnects once `booted` is set, and only results from after that count. */
 test("START sets `booted` and is logged before the first connection is made", async ({ page, chat }) => {
   const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
   await openHome(page);
@@ -411,14 +410,12 @@ heard("a result for someone else starts the count again", async ({ page, chat, h
   });
 });
 
-/* A status after one result for Sam: the result counts again, unless no profiles are left. */
-heard("a status counts the last result again", async ({ page, chat, speaker, hear }) => {
+/* A status after one result for Sam does not count the result again, but may leave no profiles. */
+heard("a status does not count the last result again", async ({ page, chat, speaker, hear }) => {
   expect(await hear("Sam", 0.6)).toEqual(UNKNOWN);
   await speaker.setProfiles(["Sam"]);
-  await check(page, chat, {
-    ...verified("Sam", 0.6, "ID · SAM ✓ 0.60"), connections: [closed(GATE), open(SAM)],
-    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.60 !", RECONNECTING],
-  });
+  await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
+  expect(await hear("Sam", 0.61)).toEqual(verified("Sam", 0.61, "ID · SAM ✓ 0.61"));
 });
 
 /* The page does not look at the list of profiles when it counts. These messages are made up: it is
@@ -433,13 +430,18 @@ heard("two results verify someone who has no voice profile", async ({ page, chat
   });
 });
 
-heard("a status counts the last result again, even if it removes Sam's profile", async ({ page, chat, speaker, hear }) => {
+heard("another conversation starts the count again", async ({ page, chat, speaker, hear }) => {
+  expect(await hear("Sam", 0.6)).toEqual(UNKNOWN);
+  speaker.startConversation();
+  expect(await hear("Sam", 0.61)).toEqual(UNKNOWN);
+  await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
+  expect(await hear("Sam", 0.62)).toEqual(verified("Sam", 0.62, "ID · SAM ✓ 0.62"));
+});
+
+heard("a status that removes Sam's profile does not count the last result again either", async ({ page, chat, speaker, hear }) => {
   expect(await hear("Sam", 0.6)).toEqual(UNKNOWN);
   await speaker.setProfiles(["Alex"]);
-  await check(page, chat, {
-    ...verified("Sam", 0.6, "ID · SAM ✓ 0.60"), connections: [closed(GATE), open(SAM)],
-    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.60 !", RECONNECTING],
-  });
+  await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
 });
 
 heard("having no voice profiles is checked before the last result", async ({ page, chat, speaker, hear }) => {

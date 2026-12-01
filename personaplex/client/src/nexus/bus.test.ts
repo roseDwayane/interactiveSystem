@@ -65,7 +65,7 @@ test("the identity can be read and saved", () => {
   const seen: string[] = [];
   nexusBus.subscribe(({ identity }) => { seen.push(identity.status); });
   const sam = { status: "verified", name: "Sam", score: 0.61, method: "voice" } as const;
-  const saved = { identity: sam, hits: { name: "Sam", n: 2 } };
+  const saved = { identity: sam, hits: { name: "Sam", n: 2 }, last: { conversationId: "A", seq: 2 } };
   identityRepository.save(saved);
   expect(identityRepository.get()).toBe(saved);
   expect(nexusBus.get().identity).toEqual(sam);

@@ -1,9 +1,10 @@
-/* The speaker service replays the previous conversation's result to a new page. That one result
-   must not identify anyone, even when a later status message arrives before START. */
+/* The speaker service clears a conversation's result when it ends, but an old one may still reach
+   the page, for example from a service that was not restarted after an update. That one result must
+   not identify anyone, even when a later status message arrives before START. */
 import { expect, test } from "@playwright/test";
 import { openHome, presetPrompts, pressStart } from "../support/app";
 import { prepareBrowser } from "../support/browser";
-import { chatSettled, expectSpeakerMessages, knownBug, lastPrompt, reconnectRequests, shownIdentity } from "../support/knownBug";
+import { chatSettled, expectSpeakerMessages, lastPrompt, reconnectRequests, shownIdentity } from "../support/knownBug";
 import { MockChat } from "../support/mockChat";
 import { MockSpeaker } from "../support/mockSpeaker";
 import { blockExternal } from "../support/network";
@@ -61,9 +62,5 @@ test("a replayed result and a status message do not verify anyone", async ({ pag
     connections: 1,
     lastPrompt: "gate",
   };
-  knownBug("B4", observed, {
-    afterStaleResult: "unknown", afterNewProfile: "verified", reconnectRequestsBeforeStart: 1,
-    afterStart: "verified", name: "Sam", connections: 1, lastPrompt: "names Sam",
-  });
   expect(observed, `prompts sent: ${JSON.stringify(chat.prompts)}`).toEqual(target);
 });

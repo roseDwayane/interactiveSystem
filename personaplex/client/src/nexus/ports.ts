@@ -3,7 +3,7 @@
 import type { Dashboard } from "../dashboard/types";
 import type { CardData } from "../world/cardCatalog";
 import type { IdentityVerification } from "./identityRules";
-import type { NavigationState } from "./types";
+import type { NavigationState, SpeakerEvidence } from "./types";
 
 /** `get` returns the current state itself, not a copy: after a save it has the new values. */
 export type NavigationRepository = {
@@ -41,7 +41,7 @@ export type SpeakerStatus = {
   available: boolean;   // the speaker service answered
   ready: boolean;       // its model is loaded
   profiles: string[];
-  result: { speaker: string | null; score: number } | null;   // the latest one
+  evidence: SpeakerEvidence | null;   // the latest result, if it is complete
 };
 
 /** `subscribe` calls back at once, then after every message, even one that changes nothing. */

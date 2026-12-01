@@ -2,7 +2,7 @@
    Scenes and trackers read it directly every frame; React subscribes for the HUD. The ports below
    give the application its own view of the same store. It must also load outside a browser:
    app.tsx sets what depends on one. */
-import type { IdentityVerification } from "./identityRules";
+import { newVerification } from "./identityRules";
 import type { ActivityLog, IdentityRepository, NavigationRepository, SessionStatus } from "./ports";
 import type { InputState, Intent, IntentSource, Mode, NexusState } from "./types";
 
@@ -59,7 +59,7 @@ export const navigationRepository: NavigationRepository = {
   save({ mode, openedCard }) { state.mode = mode; state.openedCard = openedCard; emit(); },
 };
 
-let verification: IdentityVerification = { identity: state.identity, hits: { name: "", n: 0 } };
+let verification = newVerification(state.identity);
 
 /** Only `identity` is in the shared state. The rest is kept here, and changing it tells nobody. */
 export const identityRepository: IdentityRepository = {

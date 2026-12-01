@@ -47,5 +47,14 @@ export type NexusState = {
   booted: boolean;             // START pressed (audio context + conversation live)
 };
 
+/** One result from the speaker service: who it named, if anyone. Two with the same conversation
+    and number are the same result, sent again. */
+export type SpeakerEvidence = {
+  conversationId: string;
+  seq: number;               // counts up from 1 within the conversation
+  speaker: string | null;
+  score: number;
+};
+
 /** Where the user is. The card stays set after leaving Assistant. */
 export type NavigationState = Pick<NexusState, "mode" | "openedCard">;

@@ -27,12 +27,13 @@ export class MockSpeaker {
   private conversation = 1;
   private results = 0;
 
-  /** The service replays its latest poll result to each new subscriber, after `status`. */
+  /** The service sends its latest result again to each new subscriber, after `status`, until the
+      conversation ends. */
   private last: Message | null = null;
 
   private constructor(private page: Page, private profiles: string[]) {}
 
-  /** `staleResult` is what the previous conversation left behind. */
+  /** `staleResult` is from a conversation that has ended, which the service no longer sends. */
   static async install(page: Page, options: { profiles: string[]; staleResult?: { name: string; score: number } }) {
     const mock = new MockSpeaker(page, [...options.profiles]);
     if (options.staleResult) mock.last = mock.named(options.staleResult.name, options.staleResult.score);
@@ -100,8 +101,7 @@ export class MockSpeaker {
 
   send(sample: Exclude<SampleName, "status" | "recognised">) {
     const message = this.stamp(samples[sample]);
-    // the end of a conversation is announced but, unlike poll results, never kept
-    if (sample !== "conversationEnd") this.last = message;
+    this.last = sample === "conversationEnd" ? null : message;
     return this.broadcast(message);
   }
 }

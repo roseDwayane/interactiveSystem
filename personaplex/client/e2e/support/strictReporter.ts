@@ -8,7 +8,7 @@ import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestStep } from
 
 /* Known bugs and the spec that reproduces each. Remove a bug here when its marker is removed. */
 const KNOWN_BUGS: Record<string, string> = {
-  B3: "b3.spec.ts", B4: "b4.spec.ts", B5: "b5.spec.ts", B6: "b6.spec.ts", B8: "b8.spec.ts",
+  B3: "b3.spec.ts", B5: "b5.spec.ts", B6: "b6.spec.ts", B8: "b8.spec.ts",
 };
 
 const skippedStep = (step: TestStep): boolean =>
