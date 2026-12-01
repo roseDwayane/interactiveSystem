@@ -13,6 +13,7 @@ import type { Dashboard } from "../dashboard/types";
 import type { CardData } from "../world/cardCatalog";
 import { activityLog, identityRepository, navigationRepository, nexusBus } from "./bus";
 import { describeIntent, matchIntent } from "./intents";
+import { createKeyboard } from "./keyboard";
 import { createNavigation } from "./navigation";
 import type { Scheduler, TimerHandle } from "./ports";
 import { transcript } from "./transcript";
@@ -21,7 +22,7 @@ import { voiceSession } from "./voiceSession";
 import { inputs } from "./inputs";
 import { NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
 import { speakerClient } from "../speaker/speakerClient";
-import type { Intent, NexusState } from "./types";
+import type { NexusState } from "./types";
 import { NexusHUD } from "./NexusHUD";
 import "./nexus.css";
 
@@ -123,27 +124,13 @@ export const NexusShell: FC = () => {
 
   /* ---- keyboard ---- */
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const emit = (i: Intent) => { e.preventDefault(); nexusBus.emitIntent(i, "key", `${e.key} → ${describeIntent(i)}`); };
-      switch (e.key) {
-        case "1": return emit({ kind: "home" });
-        case "2": return emit({ kind: "enter_world" });
-        case "3": return nexusBus.get().mode === "world" ? emit({ kind: "open" }) : undefined;
-        case "ArrowRight": case "d": case "D": return emit({ kind: "next" });
-        case "ArrowLeft": case "a": case "A": return emit({ kind: "prev" });
-        case "Enter": return emit({ kind: "open" });
-        case "Escape": case "Backspace": return emit({ kind: "back" });
-        case "p": case "P": return emit({ kind: nexusBus.get().mode === "assistant" && dashRef.current?.paused ? "resume" : "pause" });
-        case "g": case "G": return emit({ kind: "guest" });
-        case "h": case "H": case "?": return emit({ kind: "show_help" });
-        case "c": case "C": e.preventDefault(); inputs.toggleCamera(); return;
-        case "m": case "M": e.preventDefault(); inputs.toggleSpeech(); return;
-        case "/": e.preventDefault(); (document.getElementById("ncmd-input") as HTMLInputElement | null)?.focus(); return;
-      }
-    };
+    const onKey = createKeyboard({
+      navigation: navigationRepository,
+      views: { dashboard: () => dashRef.current },
+      emit: (intent, source, text) => { nexusBus.emitIntent(intent, source, text); },
+      toggleCamera: () => { inputs.toggleCamera(); },
+      toggleSpeech: () => { inputs.toggleSpeech(); },
+    });
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
