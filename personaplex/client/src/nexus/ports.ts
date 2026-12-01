@@ -59,15 +59,16 @@ export type SessionStatus = {
 
 /** To start a conversation with another prompt, set the prompt first, then reconnect. Reconnecting
     also writes the VOICE entry, after it has asked for the new connection. Nothing here checks
-    whether START was pressed, or whether the conversation has ended. Without a voice session, the
-    prompt is null, no conversation has ended, and the rest does nothing. */
+    whether START was pressed. Without a voice session, the prompt is null and the rest does
+    nothing. */
 export type VoiceSessionPort = {
   prompt(): string | null;
   setPrompt(text: string): void;
+  /** Always starts another conversation, which sends from the microphone, even if one has ended. */
   reconnect(): void;
-  /** The conversation was open and has ended, whoever ended it. This is false before the first one
-      and while one is still opening. */
-  ended(): boolean;
+  /** Never starts another one after the conversation has ended. One that is open reconnects now, and
+      one that is still opening does once it is open. Before the first one, this is `reconnect`. */
+  reconnectWhenOpen(): void;
 };
 
 export type TimerHandle = number & { __brand: "timer" };

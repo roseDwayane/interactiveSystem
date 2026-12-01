@@ -89,8 +89,15 @@ test("the gate is told at once and after every message, until it stops listening
   expect(speakerClient.get().result).toEqual(recognised);
   expect(speakerSource.get().evidence).toEqual(evidence);
 
+  // every close forgets, not only the first
+  sockets[1].onmessage({ data: JSON.stringify({ ...messages.messages.status, profiles: [] }) });
+  expect(speakerSource.get()).toStrictEqual({ ...ready, profiles: [], evidence });
+  sockets[1].onclose();
+  expect(speakerSource.get()).toStrictEqual(closed);
+
   const count = told.length;
   stop();
-  sockets[1].onclose();
+  vi.advanceTimersByTime(2000);
+  sockets[2].onopen();
   expect(told).toHaveLength(count);
 });

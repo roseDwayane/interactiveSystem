@@ -1,10 +1,11 @@
-/* Who the voice session port talks to, in which order, and when a conversation has ended. */
+/* Who the voice session port talks to, in which order, and which conversations it reconnects. */
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { visualBus } from "../particles/visualBus";
 import { nexusBus } from "./bus";
 import { registerVoiceSession, voiceSession } from "./voiceSession";
 
 let calls: string[], remove: () => void, stop: () => void;
+let started = false;   // the page keeps one session and shows the conversation later
 
 /** A session that lists its calls under its own name. */
 const session = (name: string) => {
@@ -13,11 +14,13 @@ const session = (name: string) => {
     prompt: () => prompt,
     setPrompt(text: string) { prompt = text; calls.push(`${name}: prompt ${text}`); },
     reconnect() { calls.push(`${name}: reconnect`); },
+    started: () => started,
   };
 };
 
 beforeEach(() => {
   calls = [];
+  started = false;
   remove = () => {};
   let last = nexusBus.get().log;
   stop = nexusBus.subscribe(({ log }) => {
@@ -31,6 +34,7 @@ test("without a session, there is no prompt, and nothing happens or is logged", 
   expect(voiceSession.prompt()).toBeNull();
   voiceSession.setPrompt("Hello.");
   voiceSession.reconnect();
+  voiceSession.reconnectWhenOpen();
   expect(calls).toEqual([]);
   expect(voiceSession.prompt()).toBeNull();
 });
@@ -68,64 +72,108 @@ test("the newest session is used, and taking away an older one does not remove i
   expect(calls).toEqual(["second: reconnect", "log: VOICE RECONNECTING WITH NEW PERSONA false"]);
 });
 
-/* The bus remembers its status between these tests, so each starts by asking for a new conversation
-   and leaving it as it is before it opens. */
-describe("whether the conversation has ended", () => {
+/* Each reconnect sends more from the microphone, so it needs proof that a conversation is open. */
+describe("a reconnect that waits for an open conversation", () => {
+  const RECONNECTED = ["first: reconnect", "log: VOICE RECONNECTING WITH NEW PERSONA false"];
   const status = (...statuses: Parameters<typeof visualBus.setSocketStatus>[0][]) => {
     for (const next of statuses) visualBus.setSocketStatus(next);
   };
+  /** The bus also reports changes that are not about the conversation. */
+  const otherChange = () => {
+    visualBus.setMicAnalyser({} as AnalyserNode);
+    visualBus.setMicAnalyser(null);
+  };
   beforeEach(() => {
-    remove = registerVoiceSession(session("first"));
     status("disconnected");
-    voiceSession.reconnect();
+    remove = registerVoiceSession(session("first"));
   });
   afterEach(() => { status("disconnected"); });
 
-  test("not before it opens", () => {
-    expect(voiceSession.ended()).toBe(false);
-    visualBus.setMicAnalyser({} as AnalyserNode);   // the bus also reports other changes
-    visualBus.setMicAnalyser(null);
-    expect(voiceSession.ended()).toBe(false);
+  test("happens at once before the first conversation, and not again when it opens", () => {
+    voiceSession.reconnectWhenOpen();
+    expect(calls).toEqual(RECONNECTED);
+    started = true;
+    status("connecting", "disconnected", "connected");
+    expect(calls).toEqual(RECONNECTED);
   });
 
-  test("not while it is open, but once its status is disconnected again", () => {
-    status("connecting");
-    expect(voiceSession.ended()).toBe(false);
-    // Conversation.tsx reports disconnected for a moment each time its status changes
-    status("disconnected", "connected");
-    expect(voiceSession.ended()).toBe(false);
-    status("disconnected");
-    expect(voiceSession.ended()).toBe(true);
+  test.each(["connecting", "connected"] as const)("happens at once while the status is %s, and not again", (now) => {
+    started = true;
+    status(now);
+    voiceSession.reconnectWhenOpen();
+    expect(calls).toEqual(RECONNECTED);
+    status("disconnected", "connecting", "connected");
+    expect(calls).toEqual(RECONNECTED);
   });
 
-  test("also when it ended before the server answered", () => {
+  // React can draw both changes at once, so connecting may never be reported
+  test.each(["connecting", "connected"] as const)("waits for one that is still opening, until its status is %s", (next) => {
+    started = true;
+    voiceSession.reconnectWhenOpen();
+    voiceSession.reconnectWhenOpen();
+    otherChange();
+    expect(calls).toEqual([]);
+    status(next);
+    expect(calls).toEqual(RECONNECTED);
+    status("disconnected", "connecting", "connected");
+    expect(calls).toEqual(RECONNECTED);
+  });
+
+  test("also waits if it is asked for between two statuses, when the page reports disconnected for a moment", () => {
+    started = true;
     status("connecting", "disconnected");
-    expect(voiceSession.ended()).toBe(true);
+    voiceSession.reconnectWhenOpen();
+    expect(calls).toEqual([]);
+    status("connected");
+    expect(calls).toEqual(RECONNECTED);
   });
 
-  test("also when the page never saw it connecting", () => {
-    status("connected");   // React can draw both changes at once
-    expect(voiceSession.ended()).toBe(false);
+  test.each<[string, Parameters<typeof status>]>([
+    ["was open", ["connecting", "disconnected", "connected", "disconnected"]],
+    ["was never reported as open", []],
+  ])("never happens for a conversation that has ended and %s", (_name, before) => {
+    started = true;
+    status(...before);
+    voiceSession.reconnectWhenOpen();
+    otherChange();
     status("disconnected");
-    expect(voiceSession.ended()).toBe(true);
+    expect(calls).toEqual([]);
   });
 
-  test("not after another one was asked for, even while the old one is still closing", () => {
-    status("connecting", "connected");
+  test("is dropped when another reconnect happens first", () => {
+    started = true;
+    voiceSession.reconnectWhenOpen();
     voiceSession.reconnect();
-    visualBus.setMicAnalyser({} as AnalyserNode);   // the old status is reported again
-    visualBus.setMicAnalyser(null);
-    status("disconnected");   // the old one closes, and the new one has not opened yet
-    expect(voiceSession.ended()).toBe(false);
-    status("connecting", "connected", "disconnected");
-    expect(voiceSession.ended()).toBe(true);
-    voiceSession.reconnect();   // the one that ended
-    expect(voiceSession.ended()).toBe(false);
+    expect(calls).toEqual(RECONNECTED);
+    status("connecting", "connected");
+    expect(calls).toEqual(RECONNECTED);
   });
 
-  test("not without a session", () => {
-    status("connected", "disconnected");
+  test("is dropped with its session", () => {
+    started = true;
+    voiceSession.reconnectWhenOpen();
     remove();
-    expect(voiceSession.ended()).toBe(false);
+    remove = registerVoiceSession(session("second"));
+    status("connecting");
+    expect(calls).toEqual([]);
   });
+
+  test("is kept when an older session is taken away", () => {
+    started = true;
+    const removeFirst = remove;
+    remove = registerVoiceSession(session("second"));
+    voiceSession.reconnectWhenOpen();
+    removeFirst();
+    status("connecting");
+    expect(calls).toEqual(["second: reconnect", "log: VOICE RECONNECTING WITH NEW PERSONA false"]);
+  });
+});
+
+test("a plain reconnect needs no open conversation", () => {
+  started = true;
+  remove = registerVoiceSession(session("first"));
+  visualBus.setSocketStatus("connected");
+  visualBus.setSocketStatus("disconnected");
+  voiceSession.reconnect();
+  expect(calls).toEqual(["first: reconnect", "log: VOICE RECONNECTING WITH NEW PERSONA false"]);
 });

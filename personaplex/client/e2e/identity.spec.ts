@@ -1302,9 +1302,63 @@ heard("removing the last voice profile after Disconnect starts no other conversa
   await staysEnded(page, chat, [STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS"]);
 });
 
-/* The page reports a conversation that has not opened yet with the same status as one that has
-   ended, but this one must reconnect. */
-base("a guest made while the first conversation is still connecting gets the guest prompt", async ({ page, context }) => {
+/* Every event of the first conversation's socket happens in one task, so React can draw only the
+   last one. The relay can cause this: it accepts the page's connection before it connects to the
+   remote server, and closes it if that fails. Later sockets reach the mock. */
+async function endFirstSocketAtOnce(page: Page, events: ("open" | "handshake")[]) {
+  await page.evaluate((before) => {
+    let first = true;
+    window.WebSocket = new Proxy(window.WebSocket, {
+      construct(target, args: ConstructorParameters<typeof WebSocket>) {
+        if (!first || !String(args[0]).includes("/api/chat")) return new target(...args);
+        first = false;
+        const socket = Object.assign(new EventTarget(), { readyState: 0, binaryType: "blob", send() {}, close() {} });
+        // not a timer, because the page's clock is stopped
+        const task = new MessageChannel();
+        task.port1.onmessage = () => {
+          for (const event of before) {
+            socket.readyState = 1;
+            socket.dispatchEvent(event === "open" ? new Event("open")
+              : new MessageEvent("message", { data: new Uint8Array([0]).buffer }));
+          }
+          socket.readyState = 3;
+          socket.dispatchEvent(new CloseEvent("close"));
+        };
+        task.port2.postMessage(null);
+        return socket;
+      },
+    });
+  }, events);
+}
+
+for (const [name, events] of [
+  ["opens and closes at once", ["open"]],
+  ["opens, sends the handshake and closes at once", ["open", "handshake"]],
+  ["is refused before it opens", []],
+] as [string, ("open" | "handshake")[]][]) {
+  waiting(`a first conversation that ${name} stays ended`, async ({ page, chat, clock }) => {
+    await endFirstSocketAtOnce(page, events);
+    await page.getByRole("button", { name: "START", exact: true }).click();
+    await expect(newConversation(page)).toBeVisible();
+    expect(await clock.seen()).toEqual(["unknown", "starts at 0"]);
+    await clock.pass(6000);
+    expect(await clock.seen()).toEqual(["guest", "ends at 6000"]);
+    await page.clock.resume();
+    await page.waitForTimeout(5_000);
+    expect({
+      ...(await shown(page)),
+      connections: chat.connections.map(({ textPrompt, open: isOpen }) => ({ prompt: textPrompt, open: isOpen })),
+      log: relevantLog(await nexusState(page)),
+    }).toEqual({ ...MADE_GUEST, connections: [], log: [STARTED, "GATE · NO SPEAKER SERVICE · GUEST ACCESS"] });
+    expect((await socketCounts(page, "/api/chat")).map((socket) => [socket.opened, socket.closed]))
+      .toEqual([[events.length > 0 ? 1 : 0, 1]]);
+    await expect(newConversation(page)).toBeVisible();
+  });
+}
+
+/* A conversation that has not opened yet has the same status as one that has ended. This one must
+   reconnect, but only once it opens. */
+base("a guest made while the first conversation is still connecting gets the guest prompt once it opens", async ({ page, context }) => {
   const network = await blockExternal(context);
   const chat = await MockChat.install(page, { holdFirst: true });
   const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
@@ -1312,16 +1366,20 @@ base("a guest made while the first conversation is still connecting gets the gue
   await openHome(page);
   await speaker.delivered();
   await page.getByRole("button", { name: "START", exact: true }).click();
-  await expect.poll(async () => (await socketCounts(page, "/api/chat")).map((socket) => socket.opened)).toEqual([0]);
-  expect(chat.connections).toEqual([]);
+  const opened = async () => (await socketCounts(page, "/api/chat")).map((socket) => socket.opened);
+  await expect.poll(opened).toEqual([0]);
 
   await speaker.setProfiles([]);
-  await expect.poll(() => chat.connections.length).toBe(1);
-  chat.finish();
-  await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible();
   expect(await shown(page)).toEqual(MADE_GUEST);
-  expect(chat.connections.map(({ textPrompt, open: isOpen }) => [textPrompt, isOpen])).toEqual([[GUEST, true]]);
-  expect((await socketCounts(page, "/api/chat")).map((socket) => socket.opened)).toEqual([0, 1]);
-  expect(relevantLog(await nexusState(page))).toEqual([STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS", RECONNECTING]);
+  await page.waitForTimeout(1_000);   // a reconnect that is not made has no event
+  expect(await opened()).toEqual([0]);
+  expect(chat.connections).toEqual([]);
+  expect(relevantLog(await nexusState(page))).toEqual([STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS"]);
+
+  chat.release();
+  await check(page, chat, {
+    ...MADE_GUEST, connections: [closed(GATE), open(GUEST)],
+    log: [STARTED, "GATE · NO VOICE PROFILES · GUEST ACCESS", RECONNECTING],
+  });
   expect(network.unexpected).toEqual([]);
 });

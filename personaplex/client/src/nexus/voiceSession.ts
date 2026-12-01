@@ -3,24 +3,23 @@ import { nexusBus } from "./bus";
 import { visualBus } from "../particles/visualBus";
 import type { VoiceSessionPort } from "./ports";
 
-type Session = Omit<VoiceSessionPort, "ended">;
+type Session = Omit<VoiceSessionPort, "reconnectWhenOpen"> & {
+  /** The page shows its first conversation, whatever state it is in. */
+  started(): boolean;
+};
 let session: Session | null = null;
 
-/* Conversation.tsx only reports its status, and "disconnected" can also mean that there is no
-   conversation yet or that it is still opening. So remember whether this one has opened. Only a new
-   status counts: the bus also reports other changes, and after a reconnect is requested, the old
-   conversation's status is still there. */
-let lastStatus = visualBus.get().socketStatus;
-let opened = false;
-visualBus.subscribe(({ socketStatus }) => {
-  if (socketStatus !== lastStatus && socketStatus !== "disconnected") opened = true;
-  lastStatus = socketStatus;
-});
+/* Conversation.tsx only reports its status. "disconnected" can mean that the conversation is still
+   opening or that it has ended, and React may never report one that opened and closed at once. So
+   only a status that says it is open is proof. Without one, a request waits, and may wait forever. */
+const isOpen = () => visualBus.get().socketStatus !== "disconnected";
+let waiting = false;
+visualBus.subscribe(() => { if (waiting && isOpen()) voiceSession.reconnect(); });
 
 /** Returns a function that takes it away again. The session must not log the reconnect itself. */
 export function registerVoiceSession(added: Session) {
   session = added;
-  return () => { if (session === added) session = null; };
+  return () => { if (session === added) { session = null; waiting = false; } };
 }
 
 export const voiceSession: VoiceSessionPort = {
@@ -28,9 +27,13 @@ export const voiceSession: VoiceSessionPort = {
   setPrompt(text) { session?.setPrompt(text); },
   reconnect() {
     if (!session) return;
-    opened = false;
+    waiting = false;
     session.reconnect();
     nexusBus.log("VOICE", "RECONNECTING WITH NEW PERSONA");
   },
-  ended: () => session !== null && opened && visualBus.get().socketStatus === "disconnected",
+  reconnectWhenOpen() {
+    if (!session) return;
+    if (!session.started() || isOpen()) voiceSession.reconnect();
+    else waiting = true;
+  },
 };

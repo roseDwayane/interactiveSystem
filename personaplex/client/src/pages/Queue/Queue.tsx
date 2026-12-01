@@ -186,10 +186,12 @@ export const Queue:FC = () => {
   const { textPrompt, setTextPrompt } = modelParams;
   const currentPrompt = useRef(textPrompt);
   currentPrompt.current = textPrompt;
+  const conversationShown = useRef(false);
   useEffect(() => registerVoiceSession({
     prompt: () => currentPrompt.current,
     setPrompt: setTextPrompt,
     reconnect: () => { setSessionKey((k) => k + 1); },
+    started: () => conversationShown.current,
   }), [setTextPrompt]);
 
   const audioContext = useRef<AudioContext | null>(null);
@@ -252,10 +254,13 @@ export const Queue:FC = () => {
       }
   }, [startProcessor, getMicrophoneAccess, useCamera, useSpeech]);
 
+  const showConversation = hasMicrophoneAccess && audioContext.current !== null && worklet.current !== null;
+  conversationShown.current = showConversation;
+
   return (
     <>
       <ParticleHead />
-      {(hasMicrophoneAccess && audioContext.current && worklet.current) ? (
+      {showConversation ? (
         <Conversation
         key={sessionKey}
         workerAddr={serverUrl}
