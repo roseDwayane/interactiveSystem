@@ -94,6 +94,7 @@ const describeElement = (element: Element | null) =>
   element ? element.tagName + (element.id ? `#${element.id}` : "") : "none";
 
 const harness: Harness = {
+  pressStart: () => { nexusBus.setBooted(true); },
   mounted: () => [...mounted].sort(),
   snapshot,
   paused: () => view.dashboard?.paused ?? null,

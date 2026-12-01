@@ -57,6 +57,8 @@ export type KeyPress = {
 };
 
 export type Harness = {
+  /** What START does to the shared state. The home page, where it is pressed, does not exist here. */
+  pressStart(): void;
   /** The stand-ins that are really on the page. */
   mounted(): string[];
   snapshot(): Snapshot;

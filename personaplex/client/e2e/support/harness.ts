@@ -1,7 +1,7 @@
 /* Opens the recording page, which runs the real shell with stand-ins for its three views. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import type { Intent, IntentSource, Mode } from "../../src/nexus/types";
 import type { Harness, KeyPress, Recording } from "../harness/types";
 import { settle } from "./browser";
@@ -64,12 +64,17 @@ export async function onFreshPage<T>(browser: Browser, start: Start, run: (page:
 /** /api/speaker opens, so the shell never gives up on the speaker service. It stays silent, and no
     one is verified, unless the case needs Sam. */
 async function openHarness(page: Page, { identity, without }: Start) {
-  await page.routeWebSocket((url) => url.host === HARNESS_HOST && url.pathname === "/api/speaker", (ws) => {
-    if (identity === "verified") VERIFY_SAM.forEach((message) => ws.send(message));
-  });
+  const speaker: WebSocketRoute[] = [];
+  await page.routeWebSocket((url) => url.host === HARNESS_HOST && url.pathname === "/api/speaker", (ws) => { speaker.push(ws); });
   await page.goto(`http://${HARNESS_HOST}/index.html?${without ? `${without}=none` : ""}`);
   await expect.poll(() => page.evaluate(() => (window as HarnessWindow).__harness?.mounted()), { intervals: [20] })
     .toEqual(["DashboardView", "Queue", "WorldView"]);
+  if (identity === "verified") {
+    // a conversation's results come after START
+    await page.evaluate(() => { (window as HarnessWindow).__harness.pressStart(); });
+    await expect.poll(() => speaker.length, { intervals: [20] }).toBe(1);
+    VERIFY_SAM.forEach((message) => { speaker[0].send(message); });
+  }
 }
 
 /** Intents are sent in one go, so a second one always arrives before the first one's delay ends. */
