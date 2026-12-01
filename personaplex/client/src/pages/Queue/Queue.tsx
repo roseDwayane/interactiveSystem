@@ -12,6 +12,7 @@ import { SpeakerEnroll } from "../../speaker/SpeakerEnroll";
 import { nexusBus } from "../../nexus/bus";
 import { inputs } from "../../nexus/inputs";
 import { speech } from "../../nexus/speech";
+import { registerVoiceSession } from "../../nexus/voiceSession";
 import { NEXUS_GATE_PROMPT, NEXUS_GUEST_PROMPT } from "../../nexus/prompts";
 
 const VOICE_OPTIONS = [
@@ -182,15 +183,14 @@ export const Queue:FC = () => {
   const [useSpeech, setUseSpeech] = useLocalStorage<boolean>("nx_speech", true);
   // bumping the key remounts <Conversation/>: a fresh PersonaPlex session with the current prompt
   const [sessionKey, setSessionKey] = useState(0);
-  const { setTextPrompt } = modelParams;
-  useEffect(() => {
-    nexusBus.reconnectWith = (prompt: string) => {
-      setTextPrompt(prompt);
-      setSessionKey((k) => k + 1);
-      nexusBus.log("VOICE", "RECONNECTING WITH NEW PERSONA");
-    };
-    return () => { nexusBus.reconnectWith = null; };
-  }, [setTextPrompt]);
+  const { textPrompt, setTextPrompt } = modelParams;
+  const currentPrompt = useRef(textPrompt);
+  currentPrompt.current = textPrompt;
+  useEffect(() => registerVoiceSession({
+    prompt: () => currentPrompt.current,
+    setPrompt: setTextPrompt,
+    reconnect: () => { setSessionKey((k) => k + 1); },
+  }), [setTextPrompt]);
 
   const audioContext = useRef<AudioContext | null>(null);
   const worklet = useRef<AudioWorkletNode | null>(null);

@@ -27,7 +27,7 @@ const DOMAIN = ["nexus/types.ts", "nexus/intents.ts", "nexus/prompts.ts", "nexus
 const APPLICATION = ["nexus/ports.ts", "nexus/navigation.ts", "nexus/identityGate.ts", "dashboard/types.ts",
   "nexus/testing/fakePorts.ts"];
 const ADAPTERS = ["nexus/bus.ts", "nexus/keyboard.ts", "nexus/speech.ts", "nexus/transcript.ts",
-  "nexus/inputs.ts", "nexus/pose.ts", "tracking/gestures.ts", "tracking/controller.ts",
+  "nexus/inputs.ts", "nexus/pose.ts", "nexus/voiceSession.ts", "tracking/gestures.ts", "tracking/controller.ts",
   "speaker/speakerClient.ts", "dashboard/registry.ts", "world/cards.ts", "particles/visualBus.ts"];
 const INNER = [...DOMAIN, ...APPLICATION];
 
@@ -79,7 +79,7 @@ describe.each(INNER)("%s", (file) => {
 
   test.each([
     "nexus/bus", "nexus/speech", "nexus/transcript", "nexus/inputs", "nexus/pose", "nexus/keyboard",
-    "tracking/gestures", "tracking/controller", "speaker/speakerClient", "dashboard/registry", "world/cards",
+    "nexus/voiceSession", "tracking/gestures", "tracking/controller", "speaker/speakerClient", "dashboard/registry", "world/cards",
     "particles/visualBus", "nexus/NexusShell", "nexus/NexusHUD", "nexus/NexusHUD.js", "world/world", "world/WorldView",
     "dashboard/dashboard", "dashboard/hyperscan/hyperscan", "particles/ParticleScene", "tracking/tracker",
     "protocol/types", "pages/Queue/Queue", "nexus/notListed", "nexus/Bus",

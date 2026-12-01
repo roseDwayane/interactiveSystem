@@ -3,7 +3,7 @@ import type { Dashboard } from "../../dashboard/types";
 import type { CardData } from "../../world/cardCatalog";
 import type {
   ActivityLog, HelpPanel, IdentityRepository, NavigationRepository, Scheduler, SessionStatus, SpeakerSource,
-  SpeakerStatus, TimerHandle, WorkViews, WorldControls,
+  SpeakerStatus, TimerHandle, VoiceSessionPort, WorkViews, WorldControls,
 } from "../ports";
 import type { Identity, NavigationState } from "../types";
 
@@ -90,6 +90,15 @@ export function fakeSession(): SessionStatus & { start(): void; update(): void }
     onChange(listener) { listeners.add(listener); listener(); return () => { listeners.delete(listener); }; },
     start() { booted = true; update(); },
     update,
+  };
+}
+
+export function fakeVoice(record: Recorder, start: string | null = null): VoiceSessionPort {
+  let prompt = start;
+  return {
+    prompt: () => prompt,
+    setPrompt: (...args) => { record("setPrompt", ...args); [prompt] = args; },
+    reconnect: (...args) => { record("reconnect", ...args); },
   };
 }
 

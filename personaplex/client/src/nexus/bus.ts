@@ -49,9 +49,6 @@ export const nexusBus = {
     state.lastCommand = { text, source, ok, t: Date.now() };
     emit();
   },
-
-  /* Set by the embodied layer: restart the PersonaPlex session with a different text prompt. */
-  reconnectWith: null as null | ((prompt: string) => void),
 };
 
 /* ---- ports ---- */

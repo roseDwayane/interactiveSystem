@@ -54,6 +54,16 @@ export type SessionStatus = {
   onChange(listener: () => void): () => void;
 };
 
+/** To start a conversation with another prompt, set the prompt first, then reconnect. Reconnecting
+    also writes the VOICE entry, after it has asked for the new connection. Nothing here checks
+    whether START was pressed. Without a voice session, the prompt is null and the rest does
+    nothing. */
+export type VoiceSessionPort = {
+  prompt(): string | null;
+  setPrompt(text: string): void;
+  reconnect(): void;
+};
+
 export type TimerHandle = number & { __brand: "timer" };
 
 export type Scheduler = {

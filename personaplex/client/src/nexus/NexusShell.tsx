@@ -15,6 +15,7 @@ import { nexusBus } from "./bus";
 import { describeIntent, matchIntent } from "./intents";
 import { transcript } from "./transcript";
 import { speech } from "./speech";
+import { voiceSession } from "./voiceSession";
 import { inputs } from "./inputs";
 import { NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
 import { speakerClient } from "../speaker/speakerClient";
@@ -95,7 +96,7 @@ export const NexusShell: FC = () => {
         if (nexusBus.get().identity.status === "unknown") {
           nexusBus.setIdentity({ status: "guest", name: null, method: "manual" });
           nexusBus.log("GATE", "GUEST ACCESS", true);
-          if (nexusBus.get().booted) nexusBus.reconnectWith?.(NEXUS_GUEST_PROMPT);
+          if (nexusBus.get().booted) { voiceSession.setPrompt(NEXUS_GUEST_PROMPT); voiceSession.reconnect(); }
         }
         break;
       case "show_help": setHelp((h) => !h); break;
@@ -145,7 +146,8 @@ export const NexusShell: FC = () => {
       if (hits.current.n >= VERIFY_HITS && r.score >= VERIFY_SCORE) {
         nexusBus.setIdentity({ status: "verified", name: r.speaker, score: r.score, method: "voice" });
         nexusBus.log("GATE", `IDENTITY LOCKED · ${r.speaker.toUpperCase()} ${r.score.toFixed(2)}`, true);
-        nexusBus.reconnectWith?.(nexusOperatorPrompt(r.speaker));
+        voiceSession.setPrompt(nexusOperatorPrompt(r.speaker));
+        voiceSession.reconnect();
       }
     });
     // no speaker service answering → cannot verify anyone → guest
