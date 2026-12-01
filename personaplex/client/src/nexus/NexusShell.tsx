@@ -3,7 +3,8 @@
      World     holographic card carousel · pick what to work on
      Assistant dashboard for the opened card
    Intents arrive from speech, the model's own confirmations, gestures, keys and the HUD.
-   This component connects them, the views and the bus to navigation.ts, which carries them out. */
+   This component connects them, the views and the bus to navigation.ts, which carries them out.
+   identityGate.ts decides who the user is, from the speaker service. */
 import { FC, useEffect, useRef, useState } from "react";
 import { Queue } from "../pages/Queue/Queue";
 import { WorldView } from "../world/WorldView";
@@ -11,7 +12,8 @@ import { DashboardView } from "../dashboard/DashboardView";
 import type { WorldScene } from "../world/world";
 import type { Dashboard } from "../dashboard/types";
 import type { CardData } from "../world/cardCatalog";
-import { activityLog, identityRepository, navigationRepository, nexusBus } from "./bus";
+import { activityLog, identityRepository, navigationRepository, nexusBus, sessionStatus } from "./bus";
+import { createIdentityGate } from "./identityGate";
 import { describeIntent, matchIntent } from "./intents";
 import { createKeyboard } from "./keyboard";
 import { createNavigation } from "./navigation";
@@ -20,15 +22,11 @@ import { transcript } from "./transcript";
 import { speech } from "./speech";
 import { voiceSession } from "./voiceSession";
 import { inputs } from "./inputs";
-import { NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
 import { speakerClient } from "../speaker/speakerClient";
 import type { NexusState } from "./types";
 import { NexusHUD } from "./NexusHUD";
 import "./nexus.css";
 
-const VERIFY_SCORE = 0.35;      // same as the relay's --speaker-threshold
-const VERIFY_HITS = 2;          // consecutive results naming the same person
-const SPEAKER_WAIT_MS = 6000;   // no speaker service after this → guest
 const ECHO_DROP = 0.6;          // ASR text that is mostly the model's own words
 
 const scheduler: Scheduler = {
@@ -43,23 +41,27 @@ export const NexusShell: FC = () => {
   const dashRef = useRef<Dashboard | null>(null);
   const [openedCard, setOpenedCard] = useState<CardData | null>(null);
   const [help, setHelp] = useState(false);
-  const hits = useRef<{ name: string; n: number }>({ name: "", n: 0 });
 
   useEffect(() => { document.body.dataset.mode = s.mode; }, [s.mode]);
 
+  /* ---- identity: identityGate.ts decides who the user is ---- */
+  const [identityGate] = useState(() => createIdentityGate({
+    identity: identityRepository,
+    speaker: speakerClient,
+    session: sessionStatus,
+    voice: voiceSession,
+    log: activityLog,
+    scheduler,
+  }));
   /* ---- intents: modeRules.ts decides what each means, and navigation.ts carries it out ---- */
   const [navigation] = useState(() => createNavigation({
     navigation: navigationRepository,
-    identity: identityRepository,
+    identityStatus: () => identityRepository.get().identity.status,
     views: { world: () => worldRef.current, dashboard: () => dashRef.current, showCard: setOpenedCard },
     log: activityLog,
     help: { toggle: () => { setHelp((h) => !h); } },
     scheduler,
-    requestGuest() {
-      nexusBus.setIdentity({ status: "guest", name: null, method: "manual" });
-      nexusBus.log("GATE", "GUEST ACCESS", true);
-      if (nexusBus.get().booted) { voiceSession.setPrompt(NEXUS_GUEST_PROMPT); voiceSession.reconnect(); }
-    },
+    requestGuest: identityGate.requestGuest,
   }));
   useEffect(() => nexusBus.onIntent((i, src, text) => {
     if (src !== "speech" && src !== "model") nexusBus.reportCommand(text ?? describeIntent(i), src, true);
@@ -84,43 +86,7 @@ export const NexusShell: FC = () => {
     if (intent) { nexusBus.reportCommand(sentence, "model", true); nexusBus.emitIntent(intent, "model", sentence); }
   }), []);
 
-  /* ---- identity gate: the relay / server names the speaker ---- */
-  useEffect(() => {
-    let timer: number | null = null;
-    const unsub = speakerClient.subscribe((spk) => {
-      const id = nexusBus.get().identity;
-      if (spk.result && id.status === "verified" && spk.result.speaker === id.name) nexusBus.setIdentity({ score: spk.result.score });
-      if (id.status !== "unknown") return;
-      if (!spk.available) return;
-      if (timer) { clearTimeout(timer); timer = null; }
-      if (spk.ready && spk.profiles.length === 0) {
-        nexusBus.setIdentity({ status: "guest", name: null, method: "none" });
-        nexusBus.log("GATE", "NO VOICE PROFILES · GUEST ACCESS");
-        return;
-      }
-      const r = spk.result;
-      if (!r?.speaker) return;
-      hits.current = hits.current.name === r.speaker ? { name: r.speaker, n: hits.current.n + 1 } : { name: r.speaker, n: 1 };
-      if (hits.current.n >= VERIFY_HITS && r.score >= VERIFY_SCORE) {
-        nexusBus.setIdentity({ status: "verified", name: r.speaker, score: r.score, method: "voice" });
-        nexusBus.log("GATE", `IDENTITY LOCKED · ${r.speaker.toUpperCase()} ${r.score.toFixed(2)}`, true);
-        voiceSession.setPrompt(nexusOperatorPrompt(r.speaker));
-        voiceSession.reconnect();
-      }
-    });
-    // no speaker service answering → cannot verify anyone → guest
-    const unsubBoot = nexusBus.subscribe((st) => {
-      if (st.booted && !timer && st.identity.status === "unknown") {
-        timer = window.setTimeout(() => {
-          if (!speakerClient.get().available && nexusBus.get().identity.status === "unknown") {
-            nexusBus.setIdentity({ status: "guest", name: null, method: "none" });
-            nexusBus.log("GATE", "NO SPEAKER SERVICE · GUEST ACCESS");
-          }
-        }, SPEAKER_WAIT_MS);
-      }
-    });
-    return () => { unsub(); unsubBoot(); if (timer) clearTimeout(timer); };
-  }, []);
+  useEffect(() => identityGate.start(), [identityGate]);
 
   /* ---- keyboard ---- */
   useEffect(() => {

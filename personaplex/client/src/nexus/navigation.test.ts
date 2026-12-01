@@ -58,7 +58,7 @@ function setUp(row: Pick<Row, "start"> & { recording: { before: Snapshot } }) {
   const views = fakeViews({ world: null, dashboard: null });
   const log = { write: note("ActivityLog").bind(null, "write") };
   const nav = createNavigation({
-    identity, log,
+    log, identityStatus: () => identity.get().identity.status,
     navigation: {
       get: navigation.get,
       save({ mode, openedCard }) {
@@ -71,11 +71,11 @@ function setUp(row: Pick<Row, "start"> & { recording: { before: Snapshot } }) {
     views: { ...views, showCard: (card) => { note("WorkViews")("showCard", card.title); views.showCard(card); } },
     help: { toggle() { note("HelpPanel")("toggle"); help.toggle(); } },
     scheduler: { schedule(run, ms) { note("Scheduler")("schedule", ms); return scheduler.schedule(run, ms); } },
-    // what NexusShell does until identityGate.ts takes over, before START
+    // what identityGate.ts does before START
     requestGuest() {
       const guest = { status: "guest", name: null, method: "manual" } as const;
       note("IdentityRepository")("save", guest);
-      identity.save({ ...identity.get(), ...guest });
+      identity.save({ ...identity.get(), identity: { ...identity.get().identity, ...guest } });
       log.write("GATE", "GUEST ACCESS", true);
     },
   });
@@ -84,10 +84,10 @@ function setUp(row: Pick<Row, "start"> & { recording: { before: Snapshot } }) {
   // As on the page, navigation is created before the views exist and before anyone is known.
   replaceWorld(nameOf("world", row));
   replaceDashboard(nameOf("dashboard", row), row.start.paused);
-  identity.save(before.identity);
+  identity.save({ ...identity.get(), identity: before.identity });
 
   const snapshot = (): Snapshot => ({
-    ...savedState(), identity: identity.get(), help: help.open,
+    ...savedState(), identity: identity.get().identity, help: help.open,
     shownCard: views.shown.length > 0 ? views.shown[views.shown.length - 1].title : before.shownCard,
   });
   return { nav, calls, saves, views, identity, scheduler, snapshot, savedState, replaceWorld, replaceDashboard };

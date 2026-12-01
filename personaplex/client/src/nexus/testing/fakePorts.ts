@@ -1,6 +1,7 @@
 /* Stand-ins for the ports, for unit tests. Time only moves when a test moves it. */
 import type { Dashboard } from "../../dashboard/types";
 import type { CardData } from "../../world/cardCatalog";
+import type { IdentityVerification } from "../identityRules";
 import type {
   ActivityLog, HelpPanel, IdentityRepository, NavigationRepository, Scheduler, SessionStatus, SpeakerSource,
   SpeakerStatus, TimerHandle, VoiceSessionPort, WorkViews, WorldControls,
@@ -13,10 +14,17 @@ export function fakeNavigation(start: NavigationState): NavigationRepository {
   return { get: () => state, save: (next) => { Object.assign(state, next); } };
 }
 
-/** Like the bus, saving replaces the object. */
-export function fakeIdentity(start: Identity): IdentityRepository {
-  let identity = { ...start };
-  return { get: () => identity, save: (next) => { identity = { ...identity, ...next }; } };
+/** Like the bus, `changed` is called only when the identity is another object. */
+export function fakeIdentity(start: Identity, changed: () => void = () => {}): IdentityRepository {
+  let current: IdentityVerification = { identity: start, hits: { name: "", n: 0 } };
+  return {
+    get: () => current,
+    save(next) {
+      const isNew = next.identity !== current.identity;
+      current = next;
+      if (isNew) changed();
+    },
+  };
 }
 
 export function fakeLog(): ActivityLog & { entries: { k: string; v: string; hot: boolean }[] } {

@@ -2,16 +2,16 @@
 import { CARDS, cardIndex, type CardData } from "../world/cardCatalog";
 import { decideMode, type ModeAction } from "./modeRules";
 import type {
-  ActivityLog, HelpPanel, IdentityRepository, NavigationRepository, Scheduler, WorkViews, WorldControls,
+  ActivityLog, HelpPanel, NavigationRepository, Scheduler, WorkViews, WorldControls,
 } from "./ports";
-import type { Intent, IntentSource, Mode } from "./types";
+import type { IdentityStatus, Intent, IntentSource, Mode } from "./types";
 
 const OPEN_AFTER_FOCUS_MS = 350;   // World turns to the card first
 const OPEN_ON_ARRIVAL_MS = 650;    // World appears first
 
 export type NavigationPorts = {
   navigation: NavigationRepository;
-  identity: Pick<IdentityRepository, "get">;
+  identityStatus(): IdentityStatus;
   views: WorkViews;
   log: ActivityLog;
   help: HelpPanel;
@@ -20,7 +20,7 @@ export type NavigationPorts = {
   requestGuest(): void;
 };
 
-export function createNavigation({ navigation, identity, views, log, help, scheduler, requestGuest }: NavigationPorts) {
+export function createNavigation({ navigation, identityStatus, views, log, help, scheduler, requestGuest }: NavigationPorts) {
   /* Show the card, save it together with the mode, then log the new mode. Assistant always has an
      opened card. Opening the same card again still shows and saves it. */
   function moveTo(mode: Mode, card?: CardData) {
@@ -65,7 +65,7 @@ export function createNavigation({ navigation, identity, views, log, help, sched
   return {
     handle(intent: Intent, source: IntentSource) {
       const world = views.world();
-      const { mode, actions } = decideMode(navigation.get().mode, identity.get().status, intent, source);
+      const { mode, actions } = decideMode(navigation.get().mode, identityStatus(), intent, source);
       if (!world && actions.some(({ kind }) => kind === "needWorld")) return;
       const shown = actions.find((action) => action.kind === "showCard");
       moveTo(mode, shown && CARDS[cardIndex(shown.card)]);

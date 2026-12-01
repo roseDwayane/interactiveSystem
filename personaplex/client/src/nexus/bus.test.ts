@@ -64,10 +64,35 @@ test("the identity can be read and saved", () => {
   const { identityRepository, nexusBus } = bus;
   const seen: string[] = [];
   nexusBus.subscribe(({ identity }) => { seen.push(identity.status); });
-  identityRepository.save({ status: "verified", name: "Sam", score: 0.61, method: "voice" });
-  expect(identityRepository.get()).toEqual({ status: "verified", name: "Sam", score: 0.61, method: "voice" });
-  expect(nexusBus.get().identity).toEqual(identityRepository.get());
+  const sam = { status: "verified", name: "Sam", score: 0.61, method: "voice" } as const;
+  const saved = { identity: sam, hits: { name: "Sam", n: 2 } };
+  identityRepository.save(saved);
+  expect(identityRepository.get()).toBe(saved);
+  expect(nexusBus.get().identity).toEqual(sam);
   expect(seen).toEqual(["unknown", "verified"]);
+});
+
+test("every new identity object is announced, even with the same values, and old ones never change", () => {
+  const { identityRepository, nexusBus } = bus;
+  identityRepository.save({ ...identityRepository.get(), identity: { status: "verified", name: "Sam", score: 0.61, method: "voice" } });
+  const before = nexusBus.get().identity, scores: number[] = [];
+  nexusBus.subscribe(({ identity }) => { scores.push(identity.score); });
+  for (let i = 0; i < 2; i++) identityRepository.save({ ...identityRepository.get(), identity: { ...before, score: 0.2 } });
+  expect(scores).toEqual([0.61, 0.2, 0.2]);
+  expect(before.score).toBe(0.61);
+});
+
+/* Otherwise, one result for an unknown user would start the wait it has just cancelled. */
+test("saving only a new count tells nobody, and the shared state does not have it", () => {
+  const { identityRepository, nexusBus, sessionStatus } = bus;
+  const before = { ...nexusBus.get() };
+  let updates = 0;
+  nexusBus.subscribe(() => { updates++; });
+  sessionStatus.onChange(() => { updates++; });
+  identityRepository.save({ ...identityRepository.get(), hits: { name: "Sam", n: 1 } });
+  expect(identityRepository.get().hits).toEqual({ name: "Sam", n: 1 });
+  expect(updates).toBe(2);   // only the first calls, made at once
+  expect(nexusBus.get()).toEqual(before);
 });
 
 test("log entries are highlighted only when asked", () => {

@@ -2,8 +2,9 @@
    Scenes and trackers read it directly every frame; React subscribes for the HUD. The ports below
    give the application its own view of the same store. It must also load outside a browser:
    app.tsx sets what depends on one. */
+import type { IdentityVerification } from "./identityRules";
 import type { ActivityLog, IdentityRepository, NavigationRepository, SessionStatus } from "./ports";
-import type { Identity, InputState, Intent, IntentSource, Mode, NexusState } from "./types";
+import type { InputState, Intent, IntentSource, Mode, NexusState } from "./types";
 
 type Listener = (s: NexusState) => void;
 type IntentListener = (intent: Intent, source: IntentSource, text?: string) => void;
@@ -29,7 +30,6 @@ export const nexusBus = {
   subscribe(l: Listener) { listeners.add(l); l({ ...state }); return () => { listeners.delete(l); }; },
 
   setMode(m: Mode) { if (state.mode !== m) { state.mode = m; emit(); } },
-  setIdentity(patch: Partial<Identity>) { state.identity = { ...state.identity, ...patch }; emit(); },
   setInputs(patch: Partial<InputState>) { state.inputs = { ...state.inputs, ...patch }; emit(); },
   setOpenedCard(c: string | null) { state.openedCard = c; emit(); },
   setBooted(b: boolean) { state.booted = b; emit(); },
@@ -59,9 +59,15 @@ export const navigationRepository: NavigationRepository = {
   save({ mode, openedCard }) { state.mode = mode; state.openedCard = openedCard; emit(); },
 };
 
+let verification: IdentityVerification = { identity: state.identity, hits: { name: "", n: 0 } };
+
+/** Only `identity` is in the shared state. The rest is kept here, and changing it tells nobody. */
 export const identityRepository: IdentityRepository = {
-  get: () => state.identity,
-  save(identity) { nexusBus.setIdentity(identity); },
+  get: () => verification,
+  save(next) {
+    verification = next;
+    if (next.identity !== state.identity) { state.identity = next.identity; emit(); }
+  },
 };
 
 export const activityLog: ActivityLog = {

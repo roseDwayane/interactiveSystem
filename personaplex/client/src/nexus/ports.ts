@@ -2,7 +2,8 @@
    it. Each comment says what must stay as it was before these interfaces existed. */
 import type { Dashboard } from "../dashboard/types";
 import type { CardData } from "../world/cardCatalog";
-import type { Identity, NavigationState } from "./types";
+import type { IdentityVerification } from "./identityRules";
+import type { NavigationState } from "./types";
 
 /** `get` returns the current state itself, not a copy: after a save it has the new values. */
 export type NavigationRepository = {
@@ -10,9 +11,11 @@ export type NavigationRepository = {
   save(state: NavigationState): void;
 };
 
+/** Saving notifies only if `identity` is another object. Counting must not: any notification can
+    start the wait for the speaker service (see SessionStatus). */
 export type IdentityRepository = {
-  get(): Identity;
-  save(identity: Identity): void;
+  get(): IdentityVerification;
+  save(verification: IdentityVerification): void;
 };
 
 export type WorldControls = {
