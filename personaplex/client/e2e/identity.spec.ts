@@ -1,8 +1,8 @@
 /* How the page decides who is talking, when it reconnects and how long it waits for the speaker
    service, on the real page. The expected values were observed before the shell was refactored,
    including behaviour that is thought to be wrong. Only a fix may change those it is about; the
-   fixes so far are for B4 (only new results from after START count) and B5 (a result that names
-   nobody clears the count). */
+   fixes so far are for B4 (only new results from after START count), B5 (a result that names nobody
+   clears the count) and B6 (only the service has a threshold). */
 import { expect, test as base, type Page } from "@playwright/test";
 import type { Intent, IntentSource, NexusState } from "../src/nexus/types";
 import { nexusState, openHome, pressStart } from "./support/app";
@@ -379,19 +379,26 @@ heard("two results for Sam reconnect once, and later only Sam's results change t
   await check(page, chat, { ...verified("Sam", 0.2, "ID · SAM ✓ 0.20"), ...after });
 });
 
-heard("results below 0.35 cannot verify Sam, but one of exactly 0.35 can", async ({ page, chat, hear }) => {
-  expect(await hear("Sam", 0.6)).toEqual(UNKNOWN);
-  expect(await hear("Sam", 0.34)).toEqual(UNKNOWN);
-  expect(await hear("Sam", 0.349)).toEqual(UNKNOWN);
+/* Only the service knows its threshold (repro/b6.spec.ts). At 0.30 it names Sam with 0.32. */
+heard("two results below 0.35 verify Sam, because the service named Sam", async ({ page, chat, hear }) => {
+  expect(await hear("Sam", 0.31)).toEqual(UNKNOWN);
   await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
-  expect(await hear("Sam", 0.35)).toEqual(verified("Sam", 0.35, "ID · SAM ✓ 0.35"));
+  expect(await hear("Sam", 0.32)).toEqual(verified("Sam", 0.32, "ID · SAM ✓ 0.32"));
   await check(page, chat, {
-    ...verified("Sam", 0.35, "ID · SAM ✓ 0.35"), connections: [closed(GATE), open(SAM)],
-    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.35 !", RECONNECTING],
+    ...verified("Sam", 0.32, "ID · SAM ✓ 0.32"), connections: [closed(GATE), open(SAM)],
+    log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.32 !", RECONNECTING],
   });
 });
 
-heard("a first result below 0.35 still counts", async ({ page, chat, hear }) => {
+/* At 0.40 it names nobody with 0.38, although Sam is the closest match. */
+heard("results that name nobody do not verify the closest match, however high the score is", async ({ page, chat, speaker }) => {
+  for (const score of [0.38, 0.38, 0.9]) {
+    await speaker.hearUnsure("Sam", score);
+    await check(page, chat, { ...UNKNOWN, connections: [open(GATE)], log: [STARTED] });
+  }
+});
+
+heard("the latest score is kept, even if the first one was lower", async ({ page, chat, hear }) => {
   expect(await hear("Sam", 0.34)).toEqual(UNKNOWN);
   expect(await hear("Sam", 0.6)).toEqual(verified("Sam", 0.6, "ID · SAM ✓ 0.60"));
   await check(page, chat, {

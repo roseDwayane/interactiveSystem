@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { openHome, pressStart } from "../support/app";
 import { prepareBrowser } from "../support/browser";
-import { expectSpeakerMessages, knownBug, shownIdentity } from "../support/knownBug";
+import { expectSpeakerMessages, shownIdentity } from "../support/knownBug";
 import { MockChat } from "../support/mockChat";
 import { MockSpeaker } from "../support/mockSpeaker";
 import { blockExternal } from "../support/network";
@@ -35,6 +35,5 @@ test("the page accepts results that pass a lower service threshold", async ({ pa
 
   const observed = { status: identity.status, name: identity.name };
   const target: typeof observed = { status: "verified", name: "Sam" };
-  knownBug("B6", observed, { status: "unknown", name: null });
   expect(observed).toEqual(target);
 });

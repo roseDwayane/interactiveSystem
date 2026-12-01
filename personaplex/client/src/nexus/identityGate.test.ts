@@ -157,12 +157,16 @@ describe("the speaker service's results", () => {
     expect(seen()).toEqual(verified("Sam", "0.61"));
   });
 
-  test("a score below 0.35 does not verify, whatever the service's own threshold is (B6)", () => {
+  test("only the service decides whether a score is high enough", () => {
     const { seen, hear } = setUpStarted();
-    for (const score of [0.32, 0.34, 0.349]) hear("Sam", score);
+    for (const score of [0.32, 0.32]) hear("Sam", score);
+    expect(seen()).toEqual(verified("Sam", "0.32"));
+  });
+
+  test("ones that name nobody verify nobody, however high the score is", () => {
+    const { seen, hear } = setUpStarted();
+    for (const score of [0.38, 0.9, 0.9]) hear(null, score);
     expect(seen()).toEqual([]);
-    hear("Sam", 0.35);
-    expect(seen()).toEqual(verified("Sam", "0.35"));
   });
 
   test("someone without a profile can be verified", () => {

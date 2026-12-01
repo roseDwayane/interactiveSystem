@@ -99,6 +99,12 @@ export class MockSpeaker {
     return this.broadcast(this.last);
   }
 
+  /** The closest match is `name`, but the score is below the service's threshold. */
+  hearUnsure(name: string, score: number) {
+    this.last = this.stamp({ ...samples.unrecognised, score, best: name, scores: { [name]: score } });
+    return this.broadcast(this.last);
+  }
+
   send(sample: Exclude<SampleName, "status" | "recognised">) {
     const message = this.stamp(samples[sample]);
     this.last = sample === "conversationEnd" ? null : message;

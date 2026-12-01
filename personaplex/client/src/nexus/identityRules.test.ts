@@ -17,8 +17,7 @@ const count = (...results: SpeakerEvidence[]) =>
 function after(...results: [string | null, number][]) {
   let current = newVerification(UNKNOWN);
   return results.map(([speaker, score], i) => {
-    // not result(), whose default would replace a missing score
-    current = countEvidence(current, { conversationId: "A", seq: i + 1, speaker, score }, true);
+    current = countEvidence(current, result("A", i + 1, speaker, score), true);
     return current.identity.name;
   });
 }
@@ -32,11 +31,10 @@ describe("counting", () => {
   });
 
   test.each<[string, [string | null, number][], (string | null)[]]>([
-    ["0.35 is enough", [["Sam", 0.6], ["Sam", 0.349], ["Sam", 0.35]], [null, null, "Sam"]],
-    ["a first result that is too low still counts", [["Sam", 0.1], ["Sam", 0.6]], [null, "Sam"]],
+    ["the score does not matter, because the service already decided", [["Sam", 0.32], ["Sam", 0.01]], [null, "Sam"]],
+    ["nobody is verified when the service names nobody, however high the score is", [[null, 0.9], [null, 0.9], [null, 0.9]], [null, null, null]],
     ["another person restarts the count", [["Alex", 0.6], ["Sam", 0.6], ["Alex", 0.6], ["Alex", 0.6]], [null, null, null, "Alex"]],
     ["a result that names nobody clears the count", [["Sam", 0.6], [null, 0.2], ["Sam", 0.61], ["Sam", 0.62]], [null, null, null, "Sam"]],
-    ["a missing score is too low", [["Sam", 0.6], ["Sam", undefined as unknown as number]], [null, null]],
     ["an empty name is nobody", [["", 0.6], ["", 0.6]], [null, null]],
   ])("%s", (_name, results, names) => { expect(after(...results)).toEqual(names); });
 

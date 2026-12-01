@@ -32,7 +32,7 @@
 
 1. **START**：要麥克風；勾選的話同時開鏡頭（MediaPipe 由 CDN 載入，第一次約 10 MB）與語音指令。
    人形組合完成後 NEXUS 以「gate」人設開口：打招呼、請你說名字。
-2. **身份確認**：按 START 後講幾句話，relay／server 的 ECAPA-TDNN 在**同一次對話中**連續兩次認出同一人（分數 ≥ 0.35）→
+2. **身份確認**：按 START 後講幾句話，relay／server 的 ECAPA-TDNN 在**同一次對話中**連續兩次認出同一人（分數門檻由服務的 `--speaker-threshold` 決定，預設 0.35）→
    HUD 顯示 `ID · SAM ✓ 0.62`、記錄 `IDENTITY LOCKED`，並**自動以該人的 operator 人設重新連線**（人形散開再組合，模型會叫你的名字）。
    沒有登錄任何聲紋、或沒有聲紋服務：6 秒後自動以訪客進入；也可以說「訪客模式」或按 `G`。
    未確認身份前，進入 World 的指令會被擋下（`GATE · IDENTITY REQUIRED`）。
@@ -106,7 +106,7 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 
 - 指令詞：`intents.ts` 的 `R`（使用者）、`MODEL`（模型確認句）、`CARD_ALIASES`。
 - 手勢靈敏度：`tracking/controller.ts` 的 `SWIPE_DIST`、`DRAG_STEP`、`ZOOM_IN/OUT`；捏合門檻在 `tracker.ts` 的 `PINCH_ON/OFF`。
-- 身份門檻：`identityRules.ts` 的 `VERIFY_SCORE`、`VERIFY_HITS`；等待聲紋服務的時間：`identityGate.ts` 的 `SPEAKER_WAIT_MS`。
+- 身份門檻：啟動服務時用 `--speaker-threshold` 設定，預設 0.35；**網頁沒有另外的門檻**。需要連續認出幾次：`identityRules.ts` 的 `VERIFY_HITS`；等待聲紋服務的時間：`identityGate.ts` 的 `SPEAKER_WAIT_MS`。
 - 打開卡片的延遲：`navigation.ts` 的 `OPEN_AFTER_FOCUS_MS`、`OPEN_ON_ARRIVAL_MS`。
 - 語音指令語言：頂欄下拉（zh-TW / en-US / ja-JP）。
 - 卡片對應的儀表板標題：`world/cardCatalog.ts` 每張卡的 `dash`。

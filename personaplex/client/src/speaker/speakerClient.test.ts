@@ -33,6 +33,13 @@ describe("a result", () => {
     }
   });
 
+  test("that names nobody never becomes the closest match, however high its score is", () => {
+    for (const score of [0.38, 0.9]) {
+      const unsure = { ...unrecognised, score, best: "Sam", scores: { Sam: score } };
+      expect(evidenceOf(unsure)).toStrictEqual({ conversationId: "conversation-1", seq: unrecognised.seq, speaker: null, score });
+    }
+  });
+
   // a speaker service that was not restarted sends neither conversationId nor seq
   test.each(["conversationId", "seq", "speaker", "score"])("is not evidence without %s", (field) => {
     expect(evidenceOf({ ...recognised, [field]: undefined })).toBeNull();
