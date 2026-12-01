@@ -247,6 +247,28 @@ for (const { name, prompt, guestBeforeStart, guestAfterStart, noProfiles, heardB
   });
 }
 
+/* The prompts above are typed. */
+for (const [name, profiles] of [["G after START", ["Sam"]], ["no voice profiles", []]] as [string, string[]][]) {
+  test(`a preset other than the gate is kept: ${name}`, async ({ page, chat }) => {
+    const speaker = await MockSpeaker.install(page, { profiles });
+    await openHome(page);
+    await speaker.delivered();
+    await page.getByRole("button", { name: "Assistant", exact: true }).click();
+    const preset = await promptBox(page).inputValue();
+    expect(["", GATE, GUEST]).not.toContain(preset);
+    await start(page);
+    if (profiles.length === 0) {
+      await check(page, chat, {
+        ...MADE_GUEST, connections: [open(preset)], log: ["GATE · NO VOICE PROFILES · GUEST ACCESS", STARTED],
+      });
+      return;
+    }
+    await check(page, chat, { ...UNKNOWN, connections: [open(preset)], log: [STARTED] });
+    await page.keyboard.press("g");
+    await check(page, chat, { ...CHOSE_GUEST, connections: [open(preset)], log: [STARTED, "GATE · GUEST ACCESS !"] });
+  });
+}
+
 /* The default prompt is covered below. After START there is no prompt box to check. */
 test("two results for Sam after START, with a custom prompt", async ({ page, chat }) => {
   const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });

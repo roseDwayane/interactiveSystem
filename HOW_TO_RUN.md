@@ -31,7 +31,7 @@
 ## 一次完整的流程
 
 1. **START**：要麥克風；勾選的話同時開鏡頭（MediaPipe 由 CDN 載入，第一次約 10 MB）與語音指令。
-   人形組合完成後 NEXUS 以「gate」人設開口：打招呼、請你說名字。
+   人形組合完成後，NEXUS 用首頁選的提示詞開口。預設的「gate」會打招呼、請你說名字；如果這時已經是訪客（見第 2 點），就改用訪客提示詞。
 2. **身份確認**：按 START 後講幾句話，relay／server 的 ECAPA-TDNN 在**同一次對話中**連續兩次認出同一人（分數門檻由服務的 `--speaker-threshold` 決定，預設 0.35）→
    HUD 顯示 `ID · SAM ✓ 0.62`、記錄 `IDENTITY LOCKED`，並**自動以該人的 operator 人設重新連線**（人形散開再組合，模型會叫你的名字）。
    **START 前不會自動成為訪客**，所以可以先登錄聲紋再按 START，不必重新載入頁面。START 後：
@@ -57,14 +57,14 @@
 | `nexus.sh` | 啟動器：build / local / remote / ui；檢查：check / e2e |
 | `personaplex/client/src/nexus/NexusShell.tsx` | 外殼：把畫面、輸入和下面的模組接起來；處理語音文字與模型的確認句 |
 | `personaplex/client/src/nexus/modeRules.ts`、`navigation.ts` | 指令在每個模式的意義（只做決定）；依決定操作畫面、儲存狀態和寫入紀錄，包括 350／650 ms 延遲 |
-| `personaplex/client/src/nexus/identityRules.ts`、`identityGate.ts` | 身份規則（分數門檻與次數）；處理聲紋結果、等待聲紋服務和重新連線 |
+| `personaplex/client/src/nexus/identityRules.ts`、`identityGate.ts` | 身份規則（哪些結果算數、要連續認出幾次）；處理聲紋結果、等待聲紋服務和重新連線 |
 | `personaplex/client/src/nexus/keyboard.ts` | 每個按鍵的功能 |
 | `personaplex/client/src/nexus/voiceSession.ts` | 設定提示詞並重新連線；由 `Queue.tsx` 登記語音連線 |
 | `personaplex/client/src/nexus/ports.ts` | 內層使用的介面，外層負責提供；`testing/fakePorts.ts` 是測試用的替身 |
 | `personaplex/client/src/nexus/intents.ts` | 中英文指令 → 意圖；模型確認句的嚴格比對；卡片別名 |
 | `personaplex/client/src/nexus/speech.ts` | Web Speech API 封裝（自動重啟、離線退避） |
 | `personaplex/client/src/nexus/transcript.ts` | 把模型逐字稿拼成句子；回音偵測（丟掉 ASR 聽到的模型自己的聲音） |
-| `personaplex/client/src/nexus/prompts.ts` | gate / guest / operator(name) 三段提示詞 |
+| `personaplex/client/src/nexus/prompts.ts`、`promptPolicy.ts` | gate / guest / operator(name) 三段提示詞；訪客要使用哪一段 |
 | `personaplex/client/src/nexus/bus.ts` | 共享狀態 + 意圖通道，不需要瀏覽器就能載入。`app.tsx` 設定初始語言和 `window.__nexus`（可在 devtools 看） |
 | `personaplex/client/src/nexus/NexusHUD.tsx`、`nexus.css` | 頂欄、提示、系統紀錄、鏡頭預覽、手勢游標、說明 |
 | `personaplex/client/src/tracking/` | `tracker.ts`（MediaPipe）、`gestures.ts`、`controller.ts`（手勢 → 各模式動作、揮手偵測） |

@@ -457,6 +457,14 @@ describe("the wait for the speaker service", () => {
     expect(seen()).toEqual(["wait 6000"]);
   });
 
+  test("changes nothing when it ends with a service that is still loading", () => {
+    const { session, scheduler, seen } = setUp({ available: true });
+    session.start();
+    scheduler.pass(6000);
+    session.update();
+    expect(seen()).toEqual(["wait 6000"]);
+  });
+
   test("makes the user a guest if the service closes during it, even one that was ready", () => {
     const { session, speaker, scheduler, seen } = setUp(READY);
     session.start();
