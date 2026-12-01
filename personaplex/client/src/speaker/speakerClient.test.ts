@@ -73,17 +73,18 @@ test("the gate is told at once and after every message, until it stops listening
   send(messages.messages.status);
   send({ ...recognised, seq: undefined });
   send(recognised);
-  sockets[0].onclose();   // which also forgets the result
+  sockets[0].onclose();   // which forgets everything the service said
   expect(told).toStrictEqual([
     closed, { ...closed, available: true }, ready, { ...ready, evidence }, { ...ready, evidence }, ready,
-    { ...ready, evidence }, { ...ready, available: false },
+    { ...ready, evidence }, closed,
   ]);
-  expect(speakerSource.get()).toStrictEqual({ ...ready, available: false });
+  expect(speakerSource.get()).toStrictEqual(closed);
   expect(speakerClient.get().result).toBeNull();
 
   // everything else still gets the message as it was sent
   vi.advanceTimersByTime(2000);
   sockets[1].onopen();
+  expect(speakerSource.get()).toStrictEqual({ ...closed, available: true });   // not what the first one said
   sockets[1].onmessage({ data: JSON.stringify(recognised) });
   expect(speakerClient.get().result).toEqual(recognised);
   expect(speakerSource.get().evidence).toEqual(evidence);

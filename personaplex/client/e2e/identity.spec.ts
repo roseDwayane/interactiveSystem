@@ -1205,6 +1205,32 @@ waiting("results missed while the service was closed start the count again", asy
   });
 });
 
+/* Sam enrolled while the page was not connected, so its last status still says nobody has. */
+for (const [name, startFirst] of [["while the service is closed", true], ["before the new status", false]] as const) {
+  waiting(`START ${name} does not use the status from before it closed`, async ({ page, chat, service, clock }) => {
+    await service.open();
+    await service.status({ ready: true, profiles: [] });
+    await service.close();
+    if (startFirst) await start(page);
+    await clock.pass(2000);   // the page connects again by timer
+    await service.open();
+    if (!startFirst) await start(page);
+    expect(await clock.seen()).toEqual(startFirst
+      ? ["unknown", "starts at 0", "is cancelled at 2000"] : ["unknown", "starts at 2000"]);
+    await service.status(SAM_READY);
+    expect(await clock.seen()).toEqual(startFirst ? ["unknown"] : ["unknown", "is cancelled at 2000"]);
+    await service.hear("Sam", 0.6);
+    expect(await clock.seen()).toEqual(["unknown"]);
+    await service.hear("Sam", 0.61);
+    expect(await clock.seen()).toEqual(["verified"]);
+    await clock.resume();
+    await check(page, chat, {
+      ...verified("Sam", 0.61, "ID · SAM ✓ 0.61"), connections: [closed(GATE), open(SAM)],
+      log: [STARTED, "GATE · IDENTITY LOCKED · SAM 0.61 !", RECONNECTING],
+    });
+  });
+}
+
 /* ---- after the conversation has ended ---- */
 
 /* The page must not start another one, which would send more from the microphone, until the user

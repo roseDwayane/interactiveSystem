@@ -47,8 +47,9 @@ function connect() {
     } catch { /* ignore malformed frames */ }
   };
   ws.onclose = () => {
-    state.available = false; state.result = null; emit();
-    // 404 (no relay) closes immediately: back off up to 30 s so direct mode stays quiet
+    // what it said may have changed by the time it opens again, so wait for its next status
+    state.available = false; state.ready = false; state.profiles = []; state.result = null; emit();
+    // 404 (no relay) closes immediately: back off up to 64 s so direct mode stays quiet
     retry = Math.min(retry + 1, 6);
     setTimeout(connect, 1000 * 2 ** retry);
   };
