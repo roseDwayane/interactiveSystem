@@ -8,8 +8,8 @@ const open = (card: string): Intent => ({ kind: "open_card", card });
 const focus = (card: string): Intent => ({ kind: "focus_card", card });
 
 const SPEECH: [string, Intent | null][] = [
-  ["下一步", null],
-  ["上一步", null],
+  ["下一步", { kind: "next" }],   // Story 2: was null
+  ["上一步", { kind: "prev" }],   // Story 2: was null
   ["下一個", { kind: "next" }],
   ["進入工作模式", { kind: "enter_world" }],
   ["開始工作", { kind: "enter_world" }],
@@ -53,5 +53,20 @@ describe("what the user says", () => {
 describe("what the model confirms", () => {
   test.each(MODEL)("%s", (sentence, intent) => {
     expect(matchIntent(sentence, "model")).toEqual(intent);
+  });
+});
+
+/* Story 2: every voice command that the help names. The five below are named by the HUD and
+   HOW_TO_RUN.md but are not among the 27; the 27 already cover the rest. tests/helpCommands.test.mjs
+   reads the HUD's own text. */
+describe("commands that the help names", () => {
+  test.each<[string, Intent]>([
+    ["待機", { kind: "home" }],
+    ["next", { kind: "next" }],
+    ["go back", { kind: "back" }],
+    ["home", { kind: "home" }],
+    ["open projects", open("PROJECTS")],
+  ])("%s", (sentence, intent) => {
+    expect(matchIntent(sentence, "speech")).toEqual(intent);
   });
 });

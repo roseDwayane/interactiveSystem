@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import type { Intent, IntentSource, Mode } from "../../src/nexus/types";
 import type { Harness, KeyPress, Recording } from "../harness/types";
-import { settle } from "./browser";
+import { listening, prepareBrowser, say, settle } from "./browser";
 import { blockExternal } from "./network";
 import { HARNESS_HOST } from "./site";
 
@@ -42,16 +42,25 @@ export const describeStart = ({ mode, identity, paused, help, without, replaced,
 ].filter(Boolean).join("-");
 
 /** Give a case a page of its own, in a new browser context, and bring it to its starting point.
-    The result is returned as JSON would store it, so it can be compared with a fixture. */
-export async function onFreshPage<T>(browser: Browser, start: Start, run: (page: Page) => Promise<T>): Promise<T> {
+    The result is returned as JSON would store it, so it can be compared with a fixture. With
+    `speech`, a fake recogniser listens from the starting point on; nothing else changes. */
+export async function onFreshPage<T>(
+  browser: Browser, start: Start, run: (page: Page) => Promise<T>, { speech = false } = {},
+): Promise<T> {
   const context = await browser.newContext();
   try {
     const network = await blockExternal(context, HARNESS_HOST);
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    if (speech) await prepareBrowser(page, { speech: true });
     await openHarness(page, start);
     await prepare(page, start);
+    if (speech) {
+      // the recording page has no START, so speech commands are switched on with M
+      await page.keyboard.press("m");
+      await expect.poll(() => listening(page), { intervals: [20] }).toBe(1);
+    }
     const result = await run(page);
     expect(network.blocked).toEqual([]);
     expect(errors).toEqual([]);
@@ -153,6 +162,15 @@ async function record(page: Page, act: () => Promise<void>): Promise<Recording> 
 /** Send one intent, or several in a row, and record everything they cause. */
 export const recordIntents = (page: Page, source: IntentSource, ...intents: Intent[]) =>
   record(page, () => emit(page, source, ...intents));
+
+/** Say each sentence to the fake recogniser, one after another, and record everything they cause.
+    Needs `onFreshPage(..., { speech: true })`. */
+export const recordSpeech = (page: Page, ...sentences: string[]) => record(page, async () => {
+  for (const sentence of sentences) {
+    await say(page, sentence);
+    await settle(page);
+  }
+});
 
 /** Let World finish opening a card, and record everything that this causes. */
 export const recordOpening = (page: Page, title: string) => record(page, () => finishOpening(page, title));

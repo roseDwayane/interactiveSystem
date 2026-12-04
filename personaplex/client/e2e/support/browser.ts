@@ -7,6 +7,7 @@ export type SocketCount = { path: string; opened: number; received: number; clos
 type TestWindow = typeof window & {
   __e2eSockets: SocketCount[];
   __e2eSay: (text: string, isFinal?: boolean) => void;
+  __e2eListening: () => number;
 };
 
 export async function prepareBrowser(page: Page, options: { speech?: boolean } = {}) {
@@ -67,6 +68,7 @@ export async function prepareBrowser(page: Page, options: { speech?: boolean } =
       abort() { this.stop(); }
     }
     Object.assign(window, { SpeechRecognition: FakeRecognition, webkitSpeechRecognition: FakeRecognition });
+    w.__e2eListening = () => active.size;
     w.__e2eSay = (text, isFinal = true) => {
       const result = { isFinal, 0: { transcript: text, confidence: 1 } };
       active.forEach((r) => r.onresult?.({ resultIndex: 0, results: [result] }));
@@ -86,6 +88,11 @@ export async function settle(page: Page) {
 /** Say a final sentence into the fake recogniser (needs `prepareBrowser(page, { speech: true })`). */
 export function say(page: Page, text: string) {
   return page.evaluate((t) => (window as unknown as TestWindow).__e2eSay(t), text);
+}
+
+/** How many fake recognisers are listening. say() reaches only these. */
+export function listening(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as TestWindow).__e2eListening());
 }
 
 /** The same for text that the recogniser may still change (an interim result). */
