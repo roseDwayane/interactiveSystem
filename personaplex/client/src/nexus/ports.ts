@@ -66,8 +66,10 @@ export type VoiceSessionPort = {
   setPrompt(text: string): void;
   /** Always starts another conversation, which sends from the microphone, even if one has ended. */
   reconnect(): void;
-  /** Never starts another one after the conversation has ended. One that is open reconnects now, and
-      one that is still opening does once it is open. Before the first one, this is `reconnect`. */
+  /** Asked for after the conversation has ended, it never starts another one. One that is open
+      reconnects now, and one that is still opening does once it is open. A reconnect that has been
+      asked for is not taken back if the conversation ends a moment later, before React draws it.
+      Before the first one, this is `reconnect`. */
   reconnectWhenOpen(): void;
 };
 
