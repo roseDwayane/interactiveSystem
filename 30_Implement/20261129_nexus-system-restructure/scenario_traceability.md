@@ -7,7 +7,7 @@
 
 | 完成的 story | 有證據的 scenario | 其中自動測試 | 其中暫存副本演練 | 其中未重現紀錄 |
 |---|---:|---:|---:|---:|
-| Story 1、4、5、7 | 9/22 | 8 | 1 | 0 |
+| Story 1、4、5、6、7 | 14/22 | 13 | 1 | 0 |
 
 ## Story 1：一次檢查就知道既有行為是否改變
 
@@ -43,6 +43,18 @@
 | S2：較高門檻會生效 | 自動測試 | 服務：`test_speaker_threshold.py`（門檻 0.40、分數 0.38）。網頁：`identity.spec.ts`（最像 Sam，分數 0.38、0.38、0.9，但姓名是 `null`）、`identityRules.test.ts`、`identityGate.test.ts`、`speakerClient.test.ts` | 服務的 `speaker` 是 `null`；網頁仍是 `unknown` | 同上 |
 
 服務和網頁分開測試，**沒有使用真實語音**。M2、M8 仍未執行。
+
+## Story 6：訪客流程一致
+
+| Scenario | 證據類型 | 證據 | 結果 | 受測版本 |
+|---|---|---|---|---|
+| S1：對話開始後自動成為訪客（B3） | 自動測試 | `repro/b3.spec.ts`；`identity.spec.ts` 中等待結束、START 後沒有聲紋資料，以及等第一次連線開啟後才重新連線的測試；`identityGate.test.ts`、`voiceSession.test.ts` | 使用預設 gate 時，身份是 `guest`，最後的對話使用訪客提示詞，只重新連線 1 次。React 晚一步回報開啟的情況由 6.9 的單元測試和副本演練涵蓋 | `54bf276` |
+| S2：開始對話前成為訪客 | 自動測試 | `identity.spec.ts` 的「G before START」和「G without voice profiles」，以及 `identityGate.test.ts` | 第一次連線就使用訪客提示詞，沒有另外重新連線 | `4669668` |
+| S3：保留自訂提示詞 | 自動測試 | `promptPolicy.test.ts`；`identity.spec.ts` 用輸入的提示詞測試手動成為訪客、沒有聲紋資料和沒有聲紋服務；另用選取的預設提示詞測試前兩種；也有 `identityGate.test.ts` | 提示詞不變，不會因為成為訪客而重新連線 | `4669668` |
+| S4：首次登錄後可以確認身份（B8） | 自動測試 | `repro/b8.spec.ts`；`identity.spec.ts` 中聲紋服務斷線後重新連上的 2 項測試；`identityGate.test.ts`、`speakerClient.test.ts`。服務傳送新狀態：`test_speaker_service.py` | START 前都是 `unknown`，兩筆新結果後變成 Sam，不需要重新載入。**登錄時的 12 秒錄音沒有測試**，由 M2 驗收 | `4669668` |
+| S5：START 時沒有聲紋資料 | 自動測試 | `identity.spec.ts` 中時間停住、START 後沒有新訊息的測試，以及兩種提示詞的「no voice profiles」；`identityGate.test.ts` | 立刻變成 `guest`（`none`），不會開始等待。使用預設 gate 時只有一次連線，而且使用訪客提示詞 | `4669668` |
+
+此外，`identity.spec.ts` 用 7 項測試確認對話結束後，自動成為訪客不會開始新的對話：**使用者按 Disconnect、伺服器關閉、服務之後關閉、移除最後一份聲紋資料，以及第一次連線立刻關閉或被拒絕（3 項）**。已知限制見 [sprint_log.md](sprint_log.md)。真實語音和模型仍由 M2、M4 驗收，目前未執行。
 
 ## 失敗演練（1.7）
 
