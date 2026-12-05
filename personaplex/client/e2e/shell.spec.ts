@@ -322,13 +322,16 @@ test("speech is dropped as an echo once the model has just said 60% of its words
   expect(lastCommand).toMatchObject({ text: "xyzzy", source: "speech", ok: false });
 
   await modelSays(page, chat, "Please let me show the way.");
-  // 3 of 3 words, 2 of 3, and exactly 6 of 10; the last two would enter World
-  for (const text of ["show the way", "Show the world!", "please let me show the way into world mode tonight"]) {
+  // 3 of 3 words, 2 of 3, exactly 6 of 10, and 3 of 4 in a whole command that would enter World
+  for (const text of ["show the way", "Show the world!", "please let me show the way into world mode tonight", "please show the cards"]) {
     await say(page, text);
   }
   const afterEchoes = await nexusState(page);
-  // 7 of 12
-  const accepted = "please let me show the way the world looks from up here";
+  // 7 of 12: heard, but since Story 3 a sentence that only mentions the world is not a command
+  const heard = "please let me show the way the world looks from up here";
+  await say(page, heard);
+  // 2 of 4, and a whole command
+  const accepted = "please enter the world";
   await say(page, accepted);
 
   expect(afterEchoes.mode).toBe("embodied");
@@ -340,6 +343,8 @@ test("speech is dropped as an echo once the model has just said 60% of its words
       "log: ASR · ECHO DROPPED · show the way",
       "log: ASR · ECHO DROPPED · Show the world!",
       "log: ASR · ECHO DROPPED · please let me show the way into world mo",
+      "log: ASR · ECHO DROPPED · please show the cards",
+      `command: ${heard} · speech · no match`, `log: ASR · ${heard}`,
       `command: ${accepted} · speech · ok`, "mode: world", "log: MODE · EMBODIED → WORLD !",
     ],
     intents: [{ kind: "enter_world", source: "speech", text: accepted }],

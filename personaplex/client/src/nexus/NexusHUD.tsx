@@ -89,7 +89,7 @@ export const NexusHUD: FC<{ state: NexusState; help: boolean; onCloseHelp: () =>
           <h2>NEXUS · 操作說明</h2>
           <table>
             <tbody>
-              <tr><th>語音</th><td>「進入工作模式」「打開專案」「打開超掃描」「下一個」「返回」「待機」「暫停／繼續」「訪客模式」。英文同樣可用：open markets, next, go back, home.</td></tr>
+              <tr><th>語音</th><td>「進入工作模式」「打開專案」「打開超掃描」「下一個」「返回」「待機」「暫停／繼續」「訪客模式」。英文同樣可用：open markets, next, go back, home. 整句說出指令才會觸發，前面可以加 請、幫我 或 please。</td></tr>
               <tr><th>模型</th><td>它說 “Entering world mode.” / “Opening Projects.” / “Going back.” 時畫面會跟著切換。</td></tr>
               <tr><th>頭部</th><td>移動頭部 → 視差；人形會轉向你。</td></tr>
               <tr><th>單手捏合拖曳</th><td>Embodied 轉動人形 · World 拖動卡片輪播</td></tr>

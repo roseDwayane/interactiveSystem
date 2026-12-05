@@ -10,7 +10,7 @@
 
 輸入來源四條，都匯進同一個「意圖」通道，由外殼依目前模式決定意義：
 
-1. **語音指令**：瀏覽器 Web Speech API 聽使用者（中英文都可，Chrome / Safari）。
+1. **語音指令**：瀏覽器 Web Speech API 聽使用者（中英文都可，Chrome / Safari）。**整句話必須就是一個指令**，前面可以加「請」「幫我」或 please；句子裡只是提到「工作」「天氣」這類字，不會切換畫面。只有說「暫停」或 pause 才會暫停。
 2. **模型的確認句**：PersonaPlex 被提示在切換時說固定句子（“Entering world mode.” / “Opening Projects.” / “Going back.” / “Returning home.”），逐字稿一出現就切換。
 3. **頭部／手勢**：MediaPipe（`Head_Hand_Tracking` 的移植）：頭部視差、捏合拖曳、揮手、捏一下、雙手拉開／靠近。
 4. **鍵盤／輸入框**：`1 2 3` 切模式、`← →`、`Enter`、`Esc`、`P`、`G`、`C`、`M`、`/`、`H`。
