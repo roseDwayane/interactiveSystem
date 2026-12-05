@@ -1,13 +1,18 @@
 /* React wrapper for the Assistant dashboard. The widget is picked by the opened card
-   (card.dash.kind): "hyperscan" → EyeGaze-Multimodal fusion replay, otherwise the
-   Closed-Loop Discovery loop. It is rebuilt only when the kind changes, paused when hidden. */
+   (card.dash.kind) from the registry: "hyperscan" → EyeGaze-Multimodal fusion replay, "loop" (the
+   default) → the Closed-Loop Discovery loop. Loading this file registers both. It is rebuilt only
+   when the kind changes, paused when hidden. */
 import { FC, useEffect, useRef } from "react";
 import { createDashboard } from "./dashboard";
 import type { Dashboard, DashHeader } from "./types";
 import { createHyperscanDashboard } from "./hyperscan/hyperscan";
 import type { CardData, DashKind } from "../world/cardCatalog";
+import { createDashboardFor, registerDashboard } from "./registry";
 import "./dashboard.css";
 import "./hyperscan/hyperscan.css";
+
+registerDashboard("loop", createDashboard);
+registerDashboard("hyperscan", createHyperscanDashboard);
 
 type Props = { active: boolean; card: CardData | null; dashRef: React.MutableRefObject<Dashboard | null> };
 
@@ -24,7 +29,7 @@ export const DashboardView: FC<Props> = ({ active, card, dashRef }) => {
 
   useEffect(() => {
     if (!rootRef.current) return;
-    const dash = kind === "hyperscan" ? createHyperscanDashboard(rootRef.current) : createDashboard(rootRef.current);
+    const dash = createDashboardFor(kind, rootRef.current);
     dashRef.current = dash;
     if (cardRef.current) dash.setHeader(headerOf(cardRef.current));
     dash.setActive(activeRef.current);
