@@ -20,7 +20,7 @@ export const CARDS: CardData[] = [
     summary: 'Apple GPU. Render path stable, spatial lock engaged.',
     telemetry: [20,24,22,30,28,34,33,40,38,36,44,42,48,46,52,50,58,54,60,57],
     stats: [['FRAME', '16'], ['LOAD', '28%']], foot: ['FOCUSED SYSTEM', 'OPENED SYSTEM'],
-    dash: { eyebrow: 'PLATE · SYSTEM', sub: 'RENDER PATH <span>vs</span> SPATIAL LOCK', run: '2026-010', system: 'NEXUS-CORE' } },
+    dash: { kind: 'system', eyebrow: 'PLATE · SYSTEM', sub: 'MODE · CAMERA · SPEECH · VOICE LINK', run: 'LOCAL', system: 'NEXUS-CORE' } },
   { id: 'M-01', status: 'ONLINE',        phase: 'PHASE 3', icon: 'social',    title: 'SOCIAL',
     aliases: ['social', '社群', '社交', '社媒'],
     summary: '70K reach · 12K interactions · 6.1% engagement · +54% growth in 30d.',

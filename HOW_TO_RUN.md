@@ -6,7 +6,7 @@
 |---|---|---|---|
 | **Embodied** | 粒子人形 | 身份確認（聲紋）、快速問答 | `Humanoid_Particle_Shader` |
 | **World** | 全像卡片輪播 | 選擇要進行的工作（9 張卡） | `World_Cards` |
-| **Assistant** | 平面儀表板 | 該工作的詳細資訊（Closed-Loop Discovery；HYPERSCANNING 卡是 EyeGaze-Multimodal 的融合回放，橫式） | `Closed_Loop_Discovery` · `tools/pack_hyperscan.py` |
+| **Assistant** | 平面儀表板 | 該工作的詳細資訊（Closed-Loop Discovery 示範；HYPERSCANNING 卡是 EyeGaze-Multimodal 的融合回放，橫式；SYSTEM 卡是 NEXUS 本機狀態） | `Closed_Loop_Discovery` · `tools/pack_hyperscan.py` |
 
 輸入來源四條，都匯進同一個「意圖」通道，由外殼依目前模式決定意義：
 
@@ -47,7 +47,7 @@
    模型若回 “Entering world mode.” 也會切換。
 4. **選卡**：揮手或 `← →` 或捏合拖曳切換；說「打開專案」“open markets” 直接跳到那張並打開；捏一下 / `Enter` 打開聚焦的卡。
    打開時卡片朝相機放大，接著切到 Assistant。
-5. **Assistant**：儀表板標題換成該卡（PLATE · PROJECTS 等）。打開 **HYPERSCANNING** 則是橫式的 EyeGaze-Multimodal 融合回放（240 個時間窗、30 秒一圈），「下一步／上一步」跳到下一個事件（融合救回單一模態的錯誤，或互動階段切換）。說「暫停／繼續／下一步／上一步」、捏一下暫停、揮手切換階段、雙手靠近或說「返回」回 World。
+5. **Assistant**：儀表板標題換成該卡（PLATE · PROJECTS 等）。打開 **SYSTEM** 會顯示 NEXUS 本機狀態：模式、鏡頭、語音辨識和語音連線，每秒更新；「暫停」停止更新，「繼續」立即重新讀取，「下一步／上一步」切換選取的項目；讀不到狀態時會顯示「資料無法使用」，仍可按 Esc 返回。其他 7 張卡使用同一個 Closed-Loop Discovery 示範畫面（內容是示範資料，不是該卡的真實資料）。打開 **HYPERSCANNING** 則是橫式的 EyeGaze-Multimodal 融合回放（240 個時間窗、30 秒一圈），「下一步／上一步」跳到下一個事件（融合救回單一模態的錯誤，或互動階段切換）。說「暫停／繼續／下一步／上一步」、捏一下暫停、揮手切換階段、雙手靠近或說「返回」回 World。
 6. **回到待機**：說「回到待機」“home” 或 `1`。對話全程沒有中斷，你隨時可以問它問題。
 
 右上角 `/` 輸入框可以直接打指令（沒有麥克風時測試用），`H` 顯示完整操作說明。
@@ -71,7 +71,7 @@
 | `personaplex/client/src/nexus/NexusHUD.tsx`、`nexus.css` | 頂欄、提示、系統紀錄、鏡頭預覽、手勢游標、說明 |
 | `personaplex/client/src/tracking/` | `tracker.ts`（MediaPipe）、`gestures.ts`、`controller.ts`（手勢 → 各模式動作、揮手偵測） |
 | `personaplex/client/src/world/` | World 移植：`world.ts`（含 open 動畫、頭部視差）、`cardCatalog.ts`（卡片目錄：資料與別名）、`cards.ts`（圖示與 HTML）、`world.css` |
-| `personaplex/client/src/dashboard/` | Assistant 移植：`types.ts`（儀表板共用介面）、`dashboard.ts`（pause / next / prev / setHeader）、`scene.ts`、`dashboard.css` |
+| `personaplex/client/src/dashboard/` | Assistant 移植：`types.ts`（儀表板共用介面與 SYSTEM 狀態介面）、`registry.ts`（卡片的儀表板種類 → 儀表板）、`dashboard.ts`（Closed-Loop Discovery 示範：pause / next / prev / setHeader）、`system/`（SYSTEM 儀表板）、`scene.ts`、`dashboard.css` |
 | `personaplex/personaplex_mlx/speaker_service.py` | 聲紋服務（從 remote_proxy 抽出），`server.py` 與 `remote_proxy.py` 共用 |
 | `personaplex/client/eslint-layers.js` | 分層規則：內層不得 import 外層，也不得使用瀏覽器功能 |
 | `personaplex/client/e2e/`、`personaplex/client/tests/` | 瀏覽器測試（Playwright）；分層規則的測試 |
@@ -90,7 +90,7 @@
 ```
 
 - `check` 某一項失敗時，仍會執行其他項目。只要有一項失敗或缺少工具，整體就算失敗。
-- `e2e` 每次都從目前的原始碼建置，不會使用或修改 `client/dist`，也不讀取 `.env.local`。後面只能加測試檔名，不能加其他參數。測試使用 8997 和 8996 埠；任一個已被占用就會失敗。
+- `e2e` 每次都從目前的原始碼建置，不會使用或修改 `client/dist`，也不讀取 `.env.local`。後面只能加測試檔名，不能加其他參數。測試使用 8997、8996 和 8995 埠（正式頁面、記錄頁、SYSTEM 記錄頁）；任一個已被占用就會失敗。
 - 完整的 `e2e` 約需 13 分鐘。**期間不要讓電腦睡眠（包括闔上螢幕），也不要同時執行語音模型或其他瀏覽器測試**，否則可能逾時。如果期間睡眠過，結果不算數，請重新執行。
 - `e2e/fixtures/` 是重構前記錄的行為，測試只會比對。**`modeMapping.json` 是設計出來的對照資料，不是記錄。** 只有修正行為時，才能更新受影響的預期值。`e2e/record/` 的錄製程式只適用於重構前的版本，現在會拒絕執行。
 - 兩個指令都**不會自動安裝工具**，也不會使用真實的麥克風、鏡頭、模型或聲紋。測試前後會比較 `speakers.json` 的大小和修改時間，有變動就算失敗。
@@ -125,7 +125,7 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 - **同時只能有一個對話。** 聲紋服務會把所有對話的聲音放在一起辨識，也無法分辨結果屬於哪個瀏覽器。**多人同時使用，或同時開啟多個分頁進行對話時，可能混淆身份**。`conversationId` 和 `seq` 只能防止在同一個對話中重複計算，不能解決這個問題。這項風險尚未用真實語音重現。
 - 語音指令用的是瀏覽器內建辨識（Chrome 會送到 Google），離線時會自動關閉並在 HUD 顯示 `ASR ERROR`；此時仍可靠模型確認句、手勢與鍵盤操作。
 - PersonaPlex 的人設在連線時固定，所以身份確認後是「重新連線」換人設，約 5 秒的散開／重組動畫，對話脈絡會重置。
-- Assistant 的儀表板內容（Closed-Loop Discovery）目前每張卡都一樣，只有標題換；要做每張卡不同的內容，從 `dashboard.ts` 的 `TIMELINE`／`TEMPLATE` 開始分支。
+- Assistant 的儀表板：SYSTEM 和 HYPERSCANNING 有自己的儀表板，其他 7 張卡共用 Closed-Loop Discovery 示範，只有標題換。要讓一張卡有自己的儀表板：在 `dashboard/` 寫一個建立函式，在 `DashboardView.tsx` 登錄一個新的種類，再把該卡的 `dash.kind` 改成它。儀表板需要讀取 NEXUS 狀態時，只能透過建立時傳入的介面（見 `dashboard/types.ts` 的 `DashboardDeps`），不能直接讀取 `nexusBus` 或 `visualBus`。
 
 ---
 

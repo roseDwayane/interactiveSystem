@@ -2,7 +2,7 @@
    node_modules/.cache/nexus-e2e. Only static files are served: never `vite dev` or
    `vite preview`, whose proxy would forward /api to whatever .env.local points at. */
 import { defineConfig } from "@playwright/test";
-import { APP_HOST, APP_PORT, HARNESS_PORT } from "./e2e/support/site";
+import { APP_HOST, APP_PORT, HARNESS_PORT, SYSTEM_HARNESS_PORT } from "./e2e/support/site";
 
 const CACHE = "node_modules/.cache/nexus-e2e";
 
@@ -45,5 +45,5 @@ export default defineConfig({
       ],
     },
   },
-  webServer: [serve(APP_PORT, "app"), serve(HARNESS_PORT, "harness")],
+  webServer: [serve(APP_PORT, "app"), serve(HARNESS_PORT, "harness"), serve(SYSTEM_HARNESS_PORT, "harness-system")],
 });

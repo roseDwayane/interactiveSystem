@@ -17,7 +17,7 @@ import { createIdentityGate } from "./identityGate";
 import { describeIntent, matchIntent } from "./intents";
 import { createKeyboard } from "./keyboard";
 import { createNavigation } from "./navigation";
-import type { Scheduler, TimerHandle } from "./ports";
+import type { Scheduler, SystemStatusReader, TimerHandle } from "./ports";
 import { transcript } from "./transcript";
 import { speech } from "./speech";
 import { voiceSession } from "./voiceSession";
@@ -34,7 +34,8 @@ const scheduler: Scheduler = {
   cancel: (handle) => { window.clearTimeout(handle); },
 };
 
-export const NexusShell: FC = () => {
+/** `systemStatus` is what the SYSTEM dashboard reads. It is required, so a page cannot forget it. */
+export const NexusShell: FC<{ systemStatus: SystemStatusReader }> = ({ systemStatus }) => {
   const [s, setS] = useState<NexusState>(nexusBus.get());
   useEffect(() => nexusBus.subscribe(setS), []);
   const worldRef = useRef<WorldScene | null>(null);
@@ -105,7 +106,7 @@ export const NexusShell: FC = () => {
     <>
       <Queue />
       <WorldView active={s.mode === "world"} onOpen={navigation.openCard} sceneRef={worldRef} />
-      <DashboardView active={s.mode === "assistant"} card={openedCard} dashRef={dashRef} />
+      <DashboardView active={s.mode === "assistant"} card={openedCard} dashRef={dashRef} systemStatus={systemStatus} />
       <NexusHUD state={s} help={help} onCloseHelp={() => setHelp(false)} />
     </>
   );

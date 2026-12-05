@@ -28,7 +28,7 @@ export const LAYERS = {
   ],
   adapter: [
     "nexus/bus", "nexus/keyboard", "nexus/speech", "nexus/transcript", "nexus/inputs", "nexus/pose",
-    "nexus/voiceSession", "tracking/gestures", "tracking/controller", "speaker/speakerClient", "dashboard/registry",
+    "nexus/voiceSession", "tracking/gestures", "tracking/controller", "speaker/speakerClient", "dashboard/registry", "nexus/systemStatus",
     "world/cards", "particles/visualBus",
   ],
 };

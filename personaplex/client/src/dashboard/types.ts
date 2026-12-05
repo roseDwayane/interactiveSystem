@@ -1,4 +1,5 @@
-/* What every Assistant dashboard can do. */
+/* What every Assistant dashboard can do, and what it is given when it is made. */
+import type { InputState, Mode } from "../nexus/types";
 
 export type DashHeader = { eyebrow?: string; title?: string; sub?: string; run?: string; system?: string; viewTitle?: string };
 export type Dashboard = {
@@ -8,3 +9,20 @@ export type Dashboard = {
   setHeader(h: DashHeader): void;
   dispose(): void;
 };
+
+/** What the SYSTEM dashboard shows: NEXUS's own state on this computer (Story 9, CP2 D3). A camera
+    that is off, speech recognition that is not supported and a closed connection are ordinary
+    values, not errors. */
+export type SystemStatus = {
+  mode: Mode;
+  camera: InputState["camera"];
+  speech: InputState["speech"];
+  connection: "connected" | "connecting" | "disconnected";
+};
+
+/** Reads the status when asked. Throws when it cannot be read; the dashboard then shows that the
+    data is unavailable. */
+export type SystemStatusReader = { read(): SystemStatus };
+
+/** Given to every dashboard when it is made, not when it is registered. */
+export type DashboardDeps = { systemStatus: SystemStatusReader };

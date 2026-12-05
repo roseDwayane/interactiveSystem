@@ -4,4 +4,7 @@ import "./recorder";
 import { createRoot } from "react-dom/client";
 import { NexusShell } from "../../src/nexus/NexusShell";
 
-createRoot(document.getElementById("root") as HTMLElement).render(<NexusShell />);
+/* The dashboard is a stand-in here, so nothing reads the status; reading it would be a mistake. */
+const noStatus = { read(): never { throw new Error("the recording page has no SYSTEM dashboard"); } };
+
+createRoot(document.getElementById("root") as HTMLElement).render(<NexusShell systemStatus={noStatus} />);

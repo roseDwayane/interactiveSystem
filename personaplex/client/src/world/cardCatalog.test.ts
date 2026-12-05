@@ -3,13 +3,13 @@
 import { describe, expect, test } from "vitest";
 import { CARDS, checkCatalog, type CardData } from "./cardCatalog";
 
-const KINDS = ["loop", "hyperscan"];
+const KINDS = ["loop", "hyperscan", "system"];
 const card = (title: string, aliases: string[], kind?: string): CardData => ({
-  ...CARDS[0], title, aliases: aliases.length ? [title.toLowerCase(), ...aliases.filter((a) => a !== title.toLowerCase())] : [],
-  dash: { ...CARDS[0].dash, ...(kind === undefined ? {} : { kind }) },
+  ...CARDS[1], title, aliases: aliases.length ? [title.toLowerCase(), ...aliases.filter((a) => a !== title.toLowerCase())] : [],
+  dash: { ...CARDS[1].dash, ...(kind === undefined ? {} : { kind }) },
 });
 
-test("the real catalogue has nine cards and no problems with the two dashboards it uses", () => {
+test("the real catalogue has nine cards and no problems with the three dashboards it uses", () => {
   expect(CARDS).toHaveLength(9);
   expect(checkCatalog(CARDS, KINDS)).toEqual([]);
 });

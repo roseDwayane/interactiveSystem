@@ -79,3 +79,7 @@ export type Scheduler = {
   schedule(run: () => void, ms: number): TimerHandle;
   cancel(handle: TimerHandle): void;
 };
+
+/* The SYSTEM dashboard's read-only status (Story 9). It is declared next to the Dashboard type,
+   which every dashboard is made with, and is a port of the shell like the others here. */
+export type { SystemStatus, SystemStatusReader } from "../dashboard/types";

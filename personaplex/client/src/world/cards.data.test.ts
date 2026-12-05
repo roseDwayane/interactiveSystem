@@ -11,7 +11,11 @@ test("there are nine recorded cards", () => {
 test("every field of every card is the same, in the same order", () => {
   // Story 8 added each card's aliases, which the recording does not have; intents.test.ts checks them
   const withoutAliases = CARDS.map((card) => Object.fromEntries(Object.entries(card).filter(([key]) => key !== "aliases")));
-  expect(withoutAliases).toStrictEqual(recorded.cards);
+  // Story 9 gave SYSTEM its own dashboard and replaced dashboard texts that looked like real data
+  const before = structuredClone(recorded.cards);
+  before[0].dash = { kind: "system", eyebrow: "PLATE · SYSTEM", sub: "MODE · CAMERA · SPEECH · VOICE LINK", run: "LOCAL", system: "NEXUS-CORE" };
+  expect(recorded.cards[0].dash).toStrictEqual({ eyebrow: "PLATE · SYSTEM", sub: "RENDER PATH <span>vs</span> SPATIAL LOCK", run: "2026-010", system: "NEXUS-CORE" });
+  expect(withoutAliases).toStrictEqual(before);
 });
 
 test("a card is found by its title in either case, and an unknown one is not", () => {

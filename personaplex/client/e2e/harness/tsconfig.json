@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.json",
   "include": [".", "../../src/modules.d.ts"],
-  "exclude": ["vite.config.ts"]
+  "exclude": ["vite.config.ts", "system/vite.config.ts"]
 }

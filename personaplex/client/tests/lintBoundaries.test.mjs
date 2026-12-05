@@ -28,7 +28,8 @@ const APPLICATION = ["nexus/ports.ts", "nexus/navigation.ts", "nexus/identityGat
   "nexus/testing/fakePorts.ts"];
 const ADAPTERS = ["nexus/bus.ts", "nexus/keyboard.ts", "nexus/speech.ts", "nexus/transcript.ts",
   "nexus/inputs.ts", "nexus/pose.ts", "nexus/voiceSession.ts", "tracking/gestures.ts", "tracking/controller.ts",
-  "speaker/speakerClient.ts", "dashboard/registry.ts", "world/cards.ts", "particles/visualBus.ts"];
+  "speaker/speakerClient.ts", "dashboard/registry.ts", "world/cards.ts", "particles/visualBus.ts",
+  "nexus/systemStatus.ts"];
 const INNER = [...DOMAIN, ...APPLICATION];
 
 /** The same module written from the file's own folder, however deep that is. */
@@ -80,7 +81,7 @@ describe.each(INNER)("%s", (file) => {
   test.each([
     "nexus/bus", "nexus/speech", "nexus/transcript", "nexus/inputs", "nexus/pose", "nexus/keyboard",
     "nexus/voiceSession", "tracking/gestures", "tracking/controller", "speaker/speakerClient", "dashboard/registry", "world/cards",
-    "particles/visualBus", "nexus/NexusShell", "nexus/NexusHUD", "nexus/NexusHUD.js", "world/world", "world/WorldView",
+    "particles/visualBus", "nexus/systemStatus", "nexus/NexusShell", "nexus/NexusHUD", "nexus/NexusHUD.js", "world/world", "world/WorldView",
     "dashboard/dashboard", "dashboard/hyperscan/hyperscan", "particles/ParticleScene", "tracking/tracker",
     "protocol/types", "pages/Queue/Queue", "nexus/notListed", "nexus/Bus",
   ])("may not import %s, even as a type", async (module) => {

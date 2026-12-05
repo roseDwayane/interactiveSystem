@@ -6,6 +6,7 @@ import {
 import "./index.css";
 import { nexusBus } from "./nexus/bus";
 import { NexusShell } from "./nexus/NexusShell";
+import { systemStatus } from "./nexus/systemStatus";
 
 // speech commands start in the browser's language
 const chinese = (navigator.language || "en-US").toLowerCase().startsWith("zh");
@@ -17,7 +18,7 @@ nexusBus.setInputs({ speechLang: chinese ? "zh-TW" : "en-US" });
 const router = createBrowserRouter([
   {
     path: "/",
-    element: <NexusShell />,
+    element: <NexusShell systemStatus={systemStatus} />,
   },
 ]);
 

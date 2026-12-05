@@ -6,6 +6,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("../src/dashboard/dashboard", () => ({ createDashboard: () => "the loop dashboard" }));
 vi.mock("../src/dashboard/hyperscan/hyperscan", () => ({ createHyperscanDashboard: () => "the hyperscan dashboard" }));
+vi.mock("../src/dashboard/system/systemDashboard", () => ({ createSystemDashboard: (_root, deps) => `the system dashboard, reading ${deps.systemStatus.name}` }));
 
 beforeEach(() => { vi.resetModules(); });
 
@@ -13,10 +14,13 @@ test("loading DashboardView.tsx registers each kind with its own dashboard", asy
   const registry = await import("../src/dashboard/registry");
   expect(registry.registeredKinds()).toEqual([]);
   await import("../src/dashboard/DashboardView.tsx");
-  expect(registry.registeredKinds().sort()).toEqual(["hyperscan", "loop"]);
-  expect(registry.createDashboardFor("loop", {})).toBe("the loop dashboard");
-  expect(registry.createDashboardFor("hyperscan", {})).toBe("the hyperscan dashboard");
-  expect(() => registry.createDashboardFor("nope", {})).toThrow('no dashboard is registered for "nope"');
+  expect(registry.registeredKinds().sort()).toEqual(["hyperscan", "loop", "system"]);
+  const deps = { systemStatus: { name: "the status port" } };
+  expect(registry.createDashboardFor("loop", {}, deps)).toBe("the loop dashboard");
+  expect(registry.createDashboardFor("hyperscan", {}, deps)).toBe("the hyperscan dashboard");
+  // the port is given when the dashboard is made
+  expect(registry.createDashboardFor("system", {}, deps)).toBe("the system dashboard, reading the status port");
+  expect(() => registry.createDashboardFor("nope", {}, deps)).toThrow('no dashboard is registered for "nope"');
 });
 
 test("every card in the catalogue passes every rule, with the dashboards that are registered", async () => {

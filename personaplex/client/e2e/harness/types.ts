@@ -80,3 +80,12 @@ export type Harness = {
   startKeys(): void;
   finishKeys(): Required<KeyPress>[];
 };
+
+/** What the SYSTEM recording page (system/main.tsx) lets a test do. */
+export type SystemPage = {
+  enterWorldAsGuest(): void; openSystem(): void; openOther(): void; mode(): string;
+  /** Whether the status port can be read. At first it cannot. */
+  setReadable(on: boolean): void;
+  /** How many times the port has been read. */
+  reads(): number;
+};

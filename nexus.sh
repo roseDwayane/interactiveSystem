@@ -118,6 +118,7 @@ e2e() {
   before="$(profile_stamp)"
   NODE_ENV=production "$bin/vite" build --config e2e/vite.config.ts --outDir "$cache/app" --emptyOutDir --logLevel warn \
     && NODE_ENV=production "$bin/vite" build --config e2e/harness/vite.config.ts --outDir "$cache/harness" --emptyOutDir --logLevel warn \
+    && NODE_ENV=production "$bin/vite" build --config e2e/harness/system/vite.config.ts --outDir "$cache/harness-system" --emptyOutDir --logLevel warn \
     || { echo "e2e: FAILED (the build failed)"; return 1; }
   # The variables would start Playwright's watch mode or use a browser on another machine.
   dir="$(mktemp -d)"
