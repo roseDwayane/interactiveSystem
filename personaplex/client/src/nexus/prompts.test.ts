@@ -1,7 +1,8 @@
 /* The three prompts as they are before Story 8, word for word. Story 8 builds them from the card
    catalogue, and with the nine real cards they must stay exactly the same. */
 import { expect, test } from "vitest";
-import { NEXUS_GATE_PROMPT, NEXUS_GUEST_PROMPT, nexusOperatorPrompt } from "./prompts";
+import { CARDS } from "../world/cardCatalog";
+import { NEXUS_GATE_PROMPT, NEXUS_GUEST_PROMPT, cardList, countInWords, nexusGuestPrompt, nexusOperatorPrompt } from "./prompts";
 
 const GATE =
   "You are NEXUS, the calm voice of a personal operating system. " +
@@ -45,3 +46,24 @@ test("the operator prompt, with the name in every place", () => {
   expect(nexusOperatorPrompt("Alex")).toBe(OPERATOR_SAM.split("Sam").join("Alex"));
 });
 
+/* Story 8: the names and their number come from the catalogue. */
+test("with the real cards, the prompts built from the catalogue are the recorded ones", () => {
+  expect(nexusGuestPrompt(CARDS)).toBe(GUEST);
+  expect(nexusOperatorPrompt("Sam", CARDS)).toBe(OPERATOR_SAM);
+  expect(cardList()).toBe("System, Social, Markets, Projects, Weather, Cognition, Hyperscanning, Intel and Audio");
+});
+
+test("with TESTCARD added, both prompts name ten cards and include it", () => {
+  const cards = [...CARDS, { ...CARDS[0], title: "TESTCARD", aliases: ["testcard"] }];
+  const list = "System, Social, Markets, Projects, Weather, Cognition, Hyperscanning, Intel, Audio and Testcard";
+  expect(nexusGuestPrompt(cards)).toBe(GUEST.replace(/nine work cards: [^.]*\./, `ten work cards: ${list}.`));
+  expect(nexusOperatorPrompt("Sam", cards)).toBe(OPERATOR_SAM.replace(/nine work cards: [^.]*\./, `ten work cards: ${list}.`));
+  expect(NEXUS_GATE_PROMPT).not.toMatch(/cards/);
+});
+
+test("numbers are written in words, and one card or none still reads as a list", () => {
+  expect([1, 9, 10, 12, 20].map(countInWords)).toEqual(["one", "nine", "ten", "twelve", "twenty"]);
+  expect(countInWords(21)).toBe("21");
+  expect(cardList([CARDS[0]])).toBe("System");
+  expect(cardList(CARDS.slice(0, 2))).toBe("System and Social");
+});
