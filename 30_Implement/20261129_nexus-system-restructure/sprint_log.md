@@ -870,3 +870,25 @@ SYSTEM 專屬儀表板：先在 Step 2、3、5 補上唯讀狀態介面（9.0）
 18. SYSTEM 的「模式」一列只會顯示 ASSISTANT，是否換成其他資料（例如身份狀態）。
 
 **其他**：是否刪除 `diff77.xfhwuS`（安全檢查擋下刪除，只由使用者決定）。
+
+## 重構完成（2026-12-05）
+
+**Story 9 的最後檢查已通過**：在紀錄 commit `834163e` 上，`check` 4/4（Vitest 3,491 項、pytest 88 項）、`npm run build` 成功，完整的 `e2e` 163/163（15 分 18 秒），已知問題：none；期間沒有睡眠，檔案沒有改變，`speakers.json` 的大小和修改時間不變。**`834163e` 是最後的還原點，9/9 個 story 完成。**
+
+之後只有這份紀錄和 `manual_acceptance.md` 的說明被修改（只在 `30_Implement/` 中），沒有再執行 `e2e`。
+
+| Story | 還原點 |
+|---|---|
+| Story 1 | `5986f8c` |
+| Story 7 | `433b347` |
+| Story 4 | `dd5406c` |
+| Story 5 | `223b027` |
+| Story 6 | `e4d9018`（**不要使用 `c31801a` 到 `04fc0ff`**，那段期間有麥克風問題） |
+| Story 2 | `e82eb9c` |
+| Story 3 | `2551925` |
+| Story 8 | `041cdfd` |
+| Story 9 | `834163e` |
+
+**證據的位置**：紀錄中的 `evidence-*/` 都在 repo 外的工作資料夾 `~/.claude/projects/-Users-kyc-PythonProject-interactiveSystem/72702aa0-9fb6-4d16-9eca-bdce2f2cbb1e/`。
+
+**只能說「自動驗收完成」**：M1–M8 都還沒有使用者的結果，見 [manual_acceptance.md](manual_acceptance.md)。
