@@ -75,24 +75,39 @@ export const cardIndex = (title: string) => CARDS.findIndex((c) => c.title === t
 
 export type CatalogProblem = { card: string; field: "title" | "aliases" | "dash.kind"; problem: string };
 
+/* What the voice matcher can hear: lower case Latin letters, digits, Chinese characters and single
+   spaces. Anything else is removed or changed before matching, so an alias with it is never heard. */
+const HEARABLE = /^[a-z0-9\u3400-\u9fff]+( [a-z0-9\u3400-\u9fff]+)*$/;
+
 /** Everything wrong with a catalogue, by card and field. `dashKinds` are the registered kinds. */
 export function checkCatalog(cards: readonly CardData[], dashKinds: readonly string[]): CatalogProblem[] {
   const problems: CatalogProblem[] = [];
-  const titles = new Map<string, number>(), owners = new Map<string, string>();
-  for (const { title, aliases, dash } of cards) {
+  const titles = new Map<string, number>();
+  // an alias by what the matcher compares: spaces do not count
+  const heardAs = new Map<string, { index: number; card: string; alias: string }>();
+  for (const [index, { title, aliases, dash }] of cards.entries()) {
     const card = title || "(no title)";
-    if (!title) problems.push({ card, field: "title", problem: "is empty" });
-    titles.set(title, (titles.get(title) ?? 0) + 1);
-    if (titles.get(title) === 2) problems.push({ card, field: "title", problem: "belongs to more than one card" });
-    if (!aliases?.length) problems.push({ card, field: "aliases", problem: "has none" });
+    const report = (field: CatalogProblem["field"], problem: string) => { problems.push({ card, field, problem }); };
+    if (!title) report("title", "is empty");
+    else if (!/^[A-Z]+$/.test(title)) report("title", "must be one word in capital letters");
+    const key = title.toUpperCase();
+    titles.set(key, (titles.get(key) ?? 0) + 1);
+    if (titles.get(key) === 2) report("title", "belongs to more than one card");
+
+    if (!aliases?.length) report("aliases", "has none");
+    else if (title && !aliases.includes(title.toLowerCase())) {
+      report("aliases", `must include "${title.toLowerCase()}", or the model's "Opening ${title}." finds no card`);
+    }
     for (const alias of aliases ?? []) {
-      if (alias !== alias.trim().toLowerCase() || !alias) problems.push({ card, field: "aliases", problem: `"${alias}" is not trimmed lower case` });
-      const owner = owners.get(alias);
-      if (owner !== undefined) problems.push({ card, field: "aliases", problem: `"${alias}" also belongs to ${owner}` });
-      else owners.set(alias, card);
+      if (!HEARABLE.test(alias)) { report("aliases", `"${alias}" cannot be heard: use lower case letters, digits, Chinese and single spaces`); continue; }
+      const heard = alias.replace(/ /g, "");
+      const owner = heardAs.get(heard);
+      if (!owner) heardAs.set(heard, { index, card, alias });
+      else if (owner.index !== index) report("aliases", `"${alias}" sounds the same as "${owner.alias}" of ${owner.card}`);
+      else if (owner.alias === alias) report("aliases", `"${alias}" is listed twice`);
     }
     const kind = dash.kind ?? "loop";
-    if (!dashKinds.includes(kind)) problems.push({ card, field: "dash.kind", problem: `"${kind}" is not a registered dashboard` });
+    if (!dashKinds.includes(kind)) report("dash.kind", `"${kind}" is not a registered dashboard`);
   }
   return problems;
 }

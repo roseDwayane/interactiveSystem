@@ -4,16 +4,16 @@
    `check` and `e2e` never run it, because the product has nine cards. */
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { nexusState, openHome, pressStart } from "../support/app";
-import { prepareBrowser, settle } from "../support/browser";
+import { prepareBrowser, say, settle } from "../support/browser";
 import { MockChat } from "../support/mockChat";
 import { MockSpeaker } from "../support/mockSpeaker";
 import { blockExternal } from "../support/network";
 
-async function open(page: Page, context: BrowserContext, profiles: string[]) {
+async function open(page: Page, context: BrowserContext, profiles: string[], speech = false) {
   const network = await blockExternal(context);
   const chat = await MockChat.install(page);
   const speaker = await MockSpeaker.install(page, { profiles });
-  await prepareBrowser(page);
+  await prepareBrowser(page, { speech });
   await openHome(page);
   await speaker.delivered();
   await pressStart(page);
@@ -45,13 +45,20 @@ test("a verified user's prompt, World and the voice commands all have TESTCARD",
   await settle(page);
   await expect(page.locator("#world .card.focused h2")).toHaveText("TESTCARD");
   expect((await nexusState(page)).lastCommand).toMatchObject({ text: "testcard", ok: true });
+
+  // the model's confirmation opens it
+  chat.say("Opening Testcard.");
+  await expect.poll(async () => (await nexusState(page)).openedCard).toBe("TESTCARD");
+  await expect(page.locator("body")).toHaveAttribute("data-mode", "assistant");
   expect(network.unexpected).toEqual([]);
 });
 
-test("a guest's prompt has TESTCARD", async ({ page, context }) => {
-  const { network, chat } = await open(page, context, []);
+test("a guest's prompt has TESTCARD, and saying its name is a command", async ({ page, context }) => {
+  const { network, chat } = await open(page, context, [], true);
   await expect.poll(() => chat.connections.length).toBeGreaterThan(0);
   await expect.poll(() => (chat.connections[chat.connections.length - 1]?.textPrompt ?? "").includes("The user is a guest")).toBe(true);
   namesTestcard(chat.connections[chat.connections.length - 1].textPrompt);
+  await say(page, "testcard");
+  await expect.poll(async () => (await nexusState(page)).lastCommand).toMatchObject({ text: "testcard", source: "speech", ok: true });
   expect(network.unexpected).toEqual([]);
 });

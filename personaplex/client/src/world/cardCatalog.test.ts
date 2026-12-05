@@ -5,7 +5,8 @@ import { CARDS, checkCatalog, type CardData } from "./cardCatalog";
 
 const KINDS = ["loop", "hyperscan"];
 const card = (title: string, aliases: string[], kind?: string): CardData => ({
-  ...CARDS[0], title, aliases, dash: { ...CARDS[0].dash, ...(kind === undefined ? {} : { kind }) },
+  ...CARDS[0], title, aliases: aliases.length ? [title.toLowerCase(), ...aliases.filter((a) => a !== title.toLowerCase())] : [],
+  dash: { ...CARDS[0].dash, ...(kind === undefined ? {} : { kind }) },
 });
 
 test("the real catalogue has nine cards and no problems with the two dashboards it uses", () => {
@@ -15,8 +16,25 @@ test("the real catalogue has nine cards and no problems with the two dashboards 
 
 describe("each problem names the card and the field", () => {
   test("a title used twice (rule 1)", () => {
-    expect(checkCatalog([card("A", ["a"]), card("A", ["b"])], KINDS))
-      .toEqual([{ card: "A", field: "title", problem: "belongs to more than one card" }]);
+    expect(checkCatalog([card("A", ["x"]), card("A", ["y"])], KINDS)).toEqual([
+      { card: "A", field: "title", problem: "belongs to more than one card" },
+      { card: "A", field: "aliases", problem: "\"a\" sounds the same as \"a\" of A" },
+    ]);
+  });
+
+  test("an empty title, or one that is not one word in capital letters", () => {
+    expect(checkCatalog([{ ...card("A", ["x"]), title: "" }], KINDS))
+      .toEqual([{ card: "(no title)", field: "title", problem: "is empty" }]);
+    for (const title of ["TestCard", "BRAIN LAB", "CARD2"]) {
+      expect(checkCatalog([{ ...card("A", ["x"]), title, aliases: [title.toLowerCase()] }], KINDS), title)
+        .toContainEqual({ card: title, field: "title", problem: "must be one word in capital letters" });
+    }
+  });
+
+  test("the title in lower case must be an alias, so the model's confirmation finds the card", () => {
+    expect(checkCatalog([{ ...card("ZETA", ["x"]), aliases: ["omega"] }], KINDS)).toEqual([
+      { card: "ZETA", field: "aliases", problem: "must include \"zeta\", or the model's \"Opening ZETA.\" finds no card" },
+    ]);
   });
 
   test("a card without aliases (rule 2)", () => {
@@ -24,15 +42,21 @@ describe("each problem names the card and the field", () => {
       .toEqual([{ card: "TESTCARD", field: "aliases", problem: "has none" }]);
   });
 
-  test("an alias on two cards (rule 2)", () => {
-    expect(checkCatalog([card("A", ["same"]), card("B", ["same"])], KINDS))
-      .toEqual([{ card: "B", field: "aliases", problem: "\"same\" also belongs to A" }]);
+  test("an alias on two cards, also in Chinese and also when only the spaces differ (rule 2)", () => {
+    expect(checkCatalog([card("A", ["same", "超掃描"]), card("B", ["same", "超 掃描"])], KINDS)).toEqual([
+      { card: "B", field: "aliases", problem: "\"same\" sounds the same as \"same\" of A" },
+      { card: "B", field: "aliases", problem: "\"超 掃描\" sounds the same as \"超掃描\" of A" },
+    ]);
   });
 
-  test("an alias that the matcher could never hear, because it is not trimmed lower case", () => {
-    expect(checkCatalog([card("A", ["Test", " a"])], KINDS)).toEqual([
-      { card: "A", field: "aliases", problem: "\"Test\" is not trimmed lower case" },
-      { card: "A", field: "aliases", problem: "\" a\" is not trimmed lower case" },
+  test("an alias listed twice on one card; the same alias with and without a space is allowed", () => {
+    expect(checkCatalog([card("A", ["x", "x", "hyper scan", "hyperscan"])], KINDS))
+      .toEqual([{ card: "A", field: "aliases", problem: "\"x\" is listed twice" }]);
+  });
+
+  test.each(["", "Test", " a", "a  b", "intel's", "c++", "a.b", "x-ray"])("the alias 「%s」 can never be heard", (alias) => {
+    expect(checkCatalog([card("A", [alias])], KINDS)).toEqual([
+      { card: "A", field: "aliases", problem: `"${alias}" cannot be heard: use lower case letters, digits, Chinese and single spaces` },
     ]);
   });
 

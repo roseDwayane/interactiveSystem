@@ -117,7 +117,7 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 - 打開卡片的延遲：`navigation.ts` 的 `OPEN_AFTER_FOCUS_MS`、`OPEN_ON_ARRIVAL_MS`。
 - 語音指令語言：頂欄下拉（zh-TW / en-US / ja-JP）。
 - 卡片對應的儀表板標題：`world/cardCatalog.ts` 每張卡的 `dash`。
-- **新增一張卡**：只在 `world/cardCatalog.ts` 加一筆。`aliases` 是使用者可以說的名稱，要小寫，也不能和其他卡重複；`dash.kind` 必須是已登錄的儀表板（`loop` 或 `hyperscan`，沒寫就是 `loop`）。World、語音指令和模型提示詞的卡片名稱與數量都會跟著改變。有問題時，`./nexus.sh check` 會失敗並列出卡片與欄位。新的儀表板種類要在 `dashboard/DashboardView.tsx` 登錄。
+- **新增一張卡**：卡片只在 `world/cardCatalog.ts` 定義一次，World、語音指令和模型提示詞的卡片名稱與數量都會跟著改變。規則：`title` 是一個全大寫英文字；`aliases` 是使用者可以說的名稱，必須包含 `title` 的小寫（模型說 “Opening <卡名>.” 時才找得到），只能用小寫英文、數字、中文和單一空白，也不能和其他卡重複（只差空白也算重複）；`dash.kind` 必須是已登錄的儀表板（`loop` 或 `hyperscan`，沒寫就是 `loop`）；`icon` 要在 `world/cards.ts` 的 `ICONS` 中。違反規則時，`./nexus.sh check` 會失敗並列出卡片與欄位。**另外，有些測試刻意固定目前的 9 張卡、66 個別名、三種提示詞和卡片記錄，新增卡片時要一起更新它們**（`check` 會列出是哪些測試）。新的儀表板種類要在 `dashboard/DashboardView.tsx` 登錄。卡片名稱不要和指令相同（例如 `home`、`next`），卡片會先比對，指令就會失效。
 - **TESTCARD 演練**：`e2e/drills/testcard.drill.ts` 只能在暫存副本中執行，用法寫在檔案開頭；`check` 和 `e2e` 不會執行它。
 
 ## 已知限制
