@@ -15,7 +15,7 @@ const MODES: { key: NexusState["mode"]; label: string }[] = [
 const HINTS: Record<NexusState["mode"], string> = {
   embodied: "對著它說話 · 說出你的名字以驗證 · 「進入工作模式」/ 揮手 / 捏合點擊 進入 WORLD · G 訪客 · H 說明",
   world: "",
-  assistant: "「暫停」「繼續」「下一步」「返回」· 捏合點擊 暫停/繼續 · 揮手 切換階段 · Esc 返回 WORLD",
+  assistant: "「暫停」「繼續」「下一步」「返回」· 捏合點擊 暫停/繼續 · 揮手 上/下一步 · Esc 返回 WORLD",
 };
 
 export const NexusHUD: FC<{ state: NexusState; help: boolean; onCloseHelp: () => void }> = ({ state: s, help, onCloseHelp }) => {
@@ -93,10 +93,10 @@ export const NexusHUD: FC<{ state: NexusState; help: boolean; onCloseHelp: () =>
               <tr><th>模型</th><td>它說 “Entering world mode.” / “Opening Projects.” / “Going back.” 時畫面會跟著切換。</td></tr>
               <tr><th>頭部</th><td>移動頭部 → 視差；人形會轉向你。</td></tr>
               <tr><th>單手捏合拖曳</th><td>Embodied 轉動人形 · World 拖動卡片輪播</td></tr>
-              <tr><th>揮手（張開手掌左右掃）</th><td>Embodied 進入 World · World 上/下一張 · Assistant 上/下一階段</td></tr>
+              <tr><th>揮手（張開手掌左右掃）</th><td>Embodied 進入 World · World 上/下一張 · Assistant 上/下一步</td></tr>
               <tr><th>捏一下放開</th><td>Embodied 進入 World · World 打開卡片 · Assistant 暫停/繼續</td></tr>
               <tr><th>雙手捏合拉開 / 靠近</th><td>往下鑽（打開）/ 退回上一層</td></tr>
-              <tr><th>鍵盤</th><td>1 2 3 切模式 · ← → 切換 · Enter 打開 · Esc 返回 · P 暫停 · G 訪客 · C 鏡頭 · M 語音指令 · / 輸入指令 · H 本說明</td></tr>
+              <tr><th>鍵盤</th><td>1 待機 · 2 World · 3 打開聚焦的卡（World） · ← → 切換 · Enter 打開 · Esc 返回 · P 暫停 · G 訪客 · C 鏡頭 · M 語音指令 · / 輸入指令 · H 本說明</td></tr>
             </tbody>
           </table>
           <div className="note">身份驗證：按 START 後說幾句話，聲紋辨識在同一次對話中連續兩次認出同一人即鎖定身份（分數門檻由聲紋服務決定）並以該人設重新連線；中間有一次沒認出人就重新計算，重送的結果不算；START 後，聲紋服務已就緒但沒有登錄任何聲紋時，立刻以訪客進入；沒有聲紋服務時，等 6 秒後以訪客進入。START 前不會自動成為訪客，但可以按 G。</div>

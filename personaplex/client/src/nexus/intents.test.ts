@@ -211,3 +211,16 @@ describe("a catalogue passed in", () => {
     expect(matchIntent("testcard", "speech")).toBeNull();
   });
 });
+
+/* Story 8, after the final review: rules about the real cards that only the matcher can check. */
+describe("the real cards and the commands", () => {
+  // a card is matched before the commands, so an alias that is a command would hide that command
+  test.each(CARDS.flatMap(({ title, aliases }) => aliases.map((alias) => [alias, title])))("the alias 「%s」 of %s is not a command", (alias) => {
+    expect(matchIntent(alias, "speech", [])).toBeNull();
+  });
+
+  // the prompts name each card as cardList() writes it, and tell the model to say "Opening <card name>."
+  test.each(CARDS.map(({ title }) => [title.charAt(0) + title.slice(1).toLowerCase(), title]))("the model's 「Opening %s.」 opens %s", (name, title) => {
+    expect(matchIntent(`Opening ${name}.`, "model")).toEqual(open(title));
+  });
+});

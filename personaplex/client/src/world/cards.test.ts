@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import recorded from "../../e2e/fixtures/cardHtml.json";
 import { CARDS } from "./cardCatalog";
-import { cardHTML } from "./cards";
+import { ICONS, cardHTML } from "./cards";
 
 test("there are nine recorded cards", () => {
   expect(recorded.cards.length).toBe(9);
@@ -24,4 +24,9 @@ test("a TESTCARD that is not in the recording is drawn with its own title and da
   expect(html).toContain("<h2>TESTCARD</h2>");
   expect(html).toContain('<span class="id">T-01</span>');
   expect(html).toContain('<p class="summary">Only for tests.</p>');
+});
+
+// every card's icon is drawn; an unknown one would show "undefined"
+test.each(CARDS.map(({ title, icon }) => [title, icon]))("%s has the icon %s", (_title, icon) => {
+  expect(Object.keys(ICONS)).toContain(icon);
 });

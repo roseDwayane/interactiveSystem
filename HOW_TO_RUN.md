@@ -13,7 +13,7 @@
 1. **語音指令**：瀏覽器 Web Speech API 聽使用者（中英文都可，Chrome / Safari）。**整句話必須就是一個指令**，前面可以加「請」「幫我」或 please；句子裡只是提到「工作」「天氣」這類字，不會切換畫面。只有說「暫停」或 pause 才會暫停。
 2. **模型的確認句**：PersonaPlex 被提示在切換時說固定句子（“Entering world mode.” / “Opening Projects.” / “Going back.” / “Returning home.”），逐字稿一出現就切換。
 3. **頭部／手勢**：MediaPipe（`Head_Hand_Tracking` 的移植）：頭部視差、捏合拖曳、揮手、捏一下、雙手拉開／靠近。
-4. **鍵盤／輸入框**：`1 2 3` 切模式、`← →`、`Enter`、`Esc`、`P`、`G`、`C`、`M`、`/`、`H`。
+4. **鍵盤／輸入框**：`1` 待機、`2` World、`3`（在 World 中）打開聚焦的卡、`← →`、`Enter`、`Esc`、`P`、`G`、`C`、`M`、`/`、`H`。
 
 ## 啟動
 
@@ -75,7 +75,7 @@
 | `personaplex/client/src/dashboard/` | Assistant 移植：`types.ts`（儀表板共用介面與 SYSTEM 狀態介面）、`registry.ts`（卡片的儀表板種類 → 儀表板）、`dashboard.ts`（Closed-Loop Discovery 示範：pause / next / prev / setHeader）、`system/`（SYSTEM 儀表板）、`scene.ts`、`dashboard.css` |
 | `personaplex/personaplex_mlx/speaker_service.py` | 聲紋服務（從 remote_proxy 抽出），`server.py` 與 `remote_proxy.py` 共用 |
 | `personaplex/client/eslint-layers.js` | 分層規則：內層不得 import 外層，也不得使用瀏覽器功能 |
-| `personaplex/client/e2e/`、`personaplex/client/tests/` | 瀏覽器測試（Playwright）；分層規則的測試 |
+| `personaplex/client/e2e/`、`personaplex/client/tests/` | 瀏覽器測試（Playwright）；檢查原始碼的 Vitest 測試（分層規則、檔案位置、卡片目錄與儀表板、說明中的指令、模式記錄） |
 | `personaplex/personaplex_mlx/tests/` | 聲紋服務的測試（pytest，使用假模型） |
 
 原本三個獨立資料夾（`World_Cards`、`Closed_Loop_Discovery`、`Head_Hand_Tracking`）保留不動，仍可各自 `python3 -m http.server` 單獨看。
@@ -96,7 +96,7 @@
 - `e2e/fixtures/` 是重構前記錄的行為，測試只會比對。**`modeMapping.json` 是設計出來的對照資料，不是記錄。** 只有修正行為時，才能更新受影響的預期值。`e2e/record/` 的錄製程式只適用於重構前的版本，現在會拒絕執行。
 - 兩個指令都**不會自動安裝工具**，也不會使用真實的麥克風、鏡頭、模型或聲紋。測試前後會比較 `speakers.json` 的大小和修改時間，有變動就算失敗。
 - `e2e` 會阻擋對外連線，包括 Google Fonts，因此測試畫面會使用替代字型。
-- **已確認、尚未修正的問題**會標成「預期失敗」，不會讓檢查失敗：
+- **已確認、尚未修正的問題**會標成「預期失敗」，不會讓檢查失敗。**目前兩份清單都是空的**，所以沒有預期失敗的測試；以下說明之後需要時的做法：
   - `e2e` 會在 `e2e/repro/` 的測試前顯示 ✘，但仍計入 `passed`。最後的 `Known bugs still present in the tests that ran` 會列出這次確認過的編號。
   - pytest 顯示為 `x` 和 `xfailed`。
   - 修好後要移除標記，並從清單刪除編號；只要標記還在，檢查就會失敗。清單在 `e2e/support/strictReporter.ts` 和 `personaplex_mlx/tests/conftest.py`。不在清單中的測試不能標成預期失敗；所有測試都不能跳過或重試。
@@ -112,13 +112,13 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 
 ## 調整
 
-- 指令詞：`intents.ts` 的 `R`（使用者）、`MODEL`（模型確認句）、`CARD_ALIASES`。
+- 指令詞：`intents.ts` 的 `R`（使用者，整句比對）、`MODEL`（模型確認句）；卡片別名在 `world/cardCatalog.ts` 每張卡的 `aliases`。
 - 手勢靈敏度：`tracking/controller.ts` 的 `SWIPE_DIST`、`DRAG_STEP`、`ZOOM_IN/OUT`；捏合門檻在 `tracker.ts` 的 `PINCH_ON/OFF`。
 - 身份門檻：啟動服務時用 `--speaker-threshold` 設定，預設 0.35；**網頁沒有另外的門檻**。需要連續認出幾次：`identityRules.ts` 的 `VERIFY_HITS`；等待聲紋服務的時間：`identityGate.ts` 的 `SPEAKER_WAIT_MS`。
 - 打開卡片的延遲：`navigation.ts` 的 `OPEN_AFTER_FOCUS_MS`、`OPEN_ON_ARRIVAL_MS`。
 - 語音指令語言：頂欄下拉（zh-TW / en-US / ja-JP）。
 - 卡片對應的儀表板標題：`world/cardCatalog.ts` 每張卡的 `dash`。
-- **新增一張卡**：卡片只在 `world/cardCatalog.ts` 定義一次，World、語音指令和模型提示詞的卡片名稱與數量都會跟著改變。規則：`title` 是一個全大寫英文字；`aliases` 是使用者可以說的名稱，必須包含 `title` 的小寫（模型說 “Opening <卡名>.” 時才找得到），只能用小寫英文、數字、中文和單一空白，也不能和其他卡重複（只差空白也算重複）；`dash.kind` 必須是已登錄的儀表板（`loop` 或 `hyperscan`，沒寫就是 `loop`）；`icon` 要在 `world/cards.ts` 的 `ICONS` 中。違反規則時，`./nexus.sh check` 會失敗並列出卡片與欄位。**另外，有些測試刻意固定目前的 9 張卡、66 個別名、三種提示詞和卡片記錄，新增卡片時要一起更新它們**（`check` 會列出是哪些測試）。新的儀表板種類要在 `dashboard/DashboardView.tsx` 登錄。卡片名稱不要和指令相同（例如 `home`、`next`），卡片會先比對，指令就會失效。
+- **新增一張卡**：卡片只在 `world/cardCatalog.ts` 定義一次，World、語音指令和模型提示詞的卡片名稱與數量都會跟著改變。規則：`title` 是一個全大寫英文字；`aliases` 是使用者可以說的名稱，必須包含 `title` 的小寫（模型說 “Opening <卡名>.” 時才找得到），只能用小寫英文、數字、中文和單一空白，也不能和其他卡重複（只差空白也算重複）；`dash.kind` 必須是已登錄的儀表板（`loop`、`hyperscan` 或 `system`，沒寫就是 `loop`）；`icon` 要在 `world/cards.ts` 的 `ICONS` 中；別名不能和指令相同（例如 `home`、`next`、`工作`），否則卡片會先比對，指令就會失效。違反這些規則時，`./nexus.sh check` 會失敗並列出卡片與欄位或別名。**另外，有些測試刻意固定目前的 9 張卡、66 個別名、三種提示詞和卡片記錄，新增卡片時要一起更新它們**（`check` 會列出是哪些測試）。新的儀表板種類要在 `dashboard/DashboardView.tsx` 登錄。
 - **TESTCARD 演練**：`e2e/drills/testcard.drill.ts` 只能在暫存副本中執行，用法寫在檔案開頭；`check` 和 `e2e` 不會執行它。
 
 ## 已知限制
@@ -214,7 +214,7 @@ python remote_proxy.py --remote https://personaplex.fixcollege.xyz --api-key 你
 
 ## 3. 操作
 
-- 首頁選 prompt / 聲音後按 **Connect**：光球會散開並組成人頭，狀態走 DISPERSING → ASSEMBLING... → STANDBY。
+- 首頁選 prompt / 聲音後按 **START**：光球會散開並組成人頭，狀態走 DISPERSING → ASSEMBLING... → STANDBY。
 - 開口講話 → `LISTENING`；停下來等模型 → `THINKING`；模型出聲 → `SPEAKING`，臉部核心變亮變大、臉上出現波紋。
 - 右下角 **Particle FX** 可調等高線數量、核心光、金色神經、地形、光暈。
 - 離線時按 **SPACE** 可以預覽變形動畫；移動滑鼠會轉動人頭。
