@@ -63,14 +63,14 @@
 | `personaplex/client/src/nexus/keyboard.ts` | 每個按鍵的功能 |
 | `personaplex/client/src/nexus/voiceSession.ts` | 設定提示詞並重新連線；由 `Queue.tsx` 登記語音連線 |
 | `personaplex/client/src/nexus/ports.ts` | 內層使用的介面，外層負責提供；`testing/fakePorts.ts` 是測試用的替身 |
-| `personaplex/client/src/nexus/intents.ts` | 中英文指令 → 意圖；模型確認句的嚴格比對；卡片別名 |
+| `personaplex/client/src/nexus/intents.ts` | 中英文指令 → 意圖；模型確認句的嚴格比對（卡片別名在 `cardCatalog.ts`） |
 | `personaplex/client/src/nexus/speech.ts` | Web Speech API 封裝（自動重啟、離線退避） |
 | `personaplex/client/src/nexus/transcript.ts` | 把模型逐字稿拼成句子；回音偵測（丟掉 ASR 聽到的模型自己的聲音） |
 | `personaplex/client/src/nexus/prompts.ts`、`promptPolicy.ts` | gate / guest / operator(name) 三段提示詞；訪客要使用哪一段 |
 | `personaplex/client/src/nexus/bus.ts` | 共享狀態 + 意圖通道，不需要瀏覽器就能載入。`app.tsx` 設定初始語言和 `window.__nexus`（可在 devtools 看） |
 | `personaplex/client/src/nexus/NexusHUD.tsx`、`nexus.css` | 頂欄、提示、系統紀錄、鏡頭預覽、手勢游標、說明 |
 | `personaplex/client/src/tracking/` | `tracker.ts`（MediaPipe）、`gestures.ts`、`controller.ts`（手勢 → 各模式動作、揮手偵測） |
-| `personaplex/client/src/world/` | World 移植：`world.ts`（含 open 動畫、頭部視差）、`cardCatalog.ts`（卡片資料）、`cards.ts`（圖示與 HTML）、`world.css` |
+| `personaplex/client/src/world/` | World 移植：`world.ts`（含 open 動畫、頭部視差）、`cardCatalog.ts`（卡片目錄：資料與別名）、`cards.ts`（圖示與 HTML）、`world.css` |
 | `personaplex/client/src/dashboard/` | Assistant 移植：`types.ts`（儀表板共用介面）、`dashboard.ts`（pause / next / prev / setHeader）、`scene.ts`、`dashboard.css` |
 | `personaplex/personaplex_mlx/speaker_service.py` | 聲紋服務（從 remote_proxy 抽出），`server.py` 與 `remote_proxy.py` 共用 |
 | `personaplex/client/eslint-layers.js` | 分層規則：內層不得 import 外層，也不得使用瀏覽器功能 |
@@ -117,6 +117,8 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 - 打開卡片的延遲：`navigation.ts` 的 `OPEN_AFTER_FOCUS_MS`、`OPEN_ON_ARRIVAL_MS`。
 - 語音指令語言：頂欄下拉（zh-TW / en-US / ja-JP）。
 - 卡片對應的儀表板標題：`world/cardCatalog.ts` 每張卡的 `dash`。
+- **新增一張卡**：只在 `world/cardCatalog.ts` 加一筆。`aliases` 是使用者可以說的名稱，要小寫，也不能和其他卡重複；`dash.kind` 必須是已登錄的儀表板（`loop` 或 `hyperscan`，沒寫就是 `loop`）。World、語音指令和模型提示詞的卡片名稱與數量都會跟著改變。有問題時，`./nexus.sh check` 會失敗並列出卡片與欄位。新的儀表板種類要在 `dashboard/DashboardView.tsx` 登錄。
+- **TESTCARD 演練**：`e2e/drills/testcard.drill.ts` 只能在暫存副本中執行，用法寫在檔案開頭；`check` 和 `e2e` 不會執行它。
 
 ## 已知限制
 

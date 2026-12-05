@@ -17,3 +17,11 @@ test("the titles are the same, in the same order", () => {
 test.each(recorded.cards.map((card, i) => [card.title, i] as const))("%s has the same HTML", (_title, i) => {
   expect(cardHTML(CARDS[i])).toBe(recorded.cards[i].html);
 });
+
+// Story 8: a card added to the catalogue is drawn from its own data
+test("a TESTCARD that is not in the recording is drawn with its own title and data", () => {
+  const html = cardHTML({ ...CARDS[0], id: "T-01", title: "TESTCARD", aliases: ["testcard"], summary: "Only for tests." });
+  expect(html).toContain("<h2>TESTCARD</h2>");
+  expect(html).toContain('<span class="id">T-01</span>');
+  expect(html).toContain('<p class="summary">Only for tests.</p>');
+});
