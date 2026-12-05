@@ -31,7 +31,6 @@ export const nexusBus = {
 
   setMode(m: Mode) { if (state.mode !== m) { state.mode = m; emit(); } },
   setInputs(patch: Partial<InputState>) { state.inputs = { ...state.inputs, ...patch }; emit(); },
-  setOpenedCard(c: string | null) { state.openedCard = c; emit(); },
   setBooted(b: boolean) { state.booted = b; emit(); },
   setLastModelLine(s: string) { state.lastModelLine = s; emit(); },
 

@@ -3,7 +3,7 @@ import type { Dashboard } from "../../dashboard/types";
 import type { CardData } from "../../world/cardCatalog";
 import { newVerification } from "../identityRules";
 import type {
-  ActivityLog, HelpPanel, IdentityRepository, NavigationRepository, Scheduler, SessionStatus, SpeakerSource,
+  HelpPanel, IdentityRepository, NavigationRepository, Scheduler, SessionStatus, SpeakerSource,
   SpeakerStatus, TimerHandle, VoiceSessionPort, WorkViews, WorldControls,
 } from "../ports";
 import type { Identity, NavigationState } from "../types";
@@ -25,11 +25,6 @@ export function fakeIdentity(start: Identity, changed: () => void = () => {}): I
       if (isNew) changed();
     },
   };
-}
-
-export function fakeLog(): ActivityLog & { entries: { k: string; v: string; hot: boolean }[] } {
-  const entries: { k: string; v: string; hot: boolean }[] = [];
-  return { entries, write: (k, v, hot = false) => { entries.push({ k, v, hot }); } };
 }
 
 export function fakeHelp(open = false): HelpPanel & { open: boolean } {
