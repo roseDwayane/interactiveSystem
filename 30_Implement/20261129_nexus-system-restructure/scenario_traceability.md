@@ -7,7 +7,7 @@
 
 | 完成的 story | 有證據的 scenario | 其中自動測試 | 其中暫存副本演練 | 其中未重現紀錄 |
 |---|---:|---:|---:|---:|
-| Story 1、2、3、4、5、6、7、8 | 20/22 | 18 | 2 | 0 |
+| Story 1–9 | 22/22 | 20 | 2 | 0 |
 
 ## Story 1：一次檢查就知道既有行為是否改變
 
@@ -42,6 +42,15 @@ TE-7（接受 14 句和 66 個別名，不接受 8 句）：錯誤 0。真實瀏
 | S2：定義不完整會被擋下 | 自動測試；exit code 由演練確認 | `cardCatalog.test.ts`、`tests/cardDashboards.test.mjs`；副本中缺少別名和未登錄種類的卡片 | `check` exit code 1，錯誤列出 `TESTCARD` 與 `aliases` 或 `dash.kind` | `cea25c3`（演練）、`009b030`（自動測試） |
 
 正式產品仍是 9 張卡（`preflight.spec.ts`）。
+
+## Story 9：一張卡片有專屬儀表板（UC-9）
+
+| Scenario | 證據類型 | 證據 | 結果 | 受測版本 |
+|---|---|---|---|---|
+| S1：顯示專屬內容並維持操作 | 自動測試 | `e2e/systemDashboard.spec.ts` 的 S1（正式頁面）；`systemStatus.test.ts`、`tests/cardDashboards.test.mjs` | 顯示 SYSTEM 和「資料來源：NEXUS 本機狀態」，四項數值，沒有 `TPI1Δ`；暫停後數值不再更新，繼續後立即更新；下一步、上一步移動選取；返回 World 後停止，換成其他種類時被取代 | `5e5e41b` |
+| S2：無法取得資料時仍可離開 | 自動測試 | `e2e/systemDashboard.spec.ts` 的兩項 S2 和讀取次數測試（SYSTEM 記錄頁） | 顯示「資料無法使用」，四項都沒有數值；之後讀取失敗時清除舊數值；按 Esc 後模式是 `world`，沒有未處理的錯誤；離開後不再讀取 | `5e5e41b` |
+
+真實瀏覽器由 M7 驗收，尚未執行。
 
 ## Story 7：模式與身份規則可獨立驗證
 
