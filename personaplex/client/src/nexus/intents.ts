@@ -41,12 +41,15 @@ export function findCard(text: string): string | null {
 
 /* Each form must be the whole sentence, after punctuation and one leading 請, 幫我 or "please" are
    removed. Chinese forms are matched without spaces, because speech recognisers put spaces between
-   characters; English forms are matched with them. */
+   characters; English forms, and English card names, are matched with them. */
 const whole = (zh: string, en: string) => ({ zh: new RegExp(`^(?:${zh})$`), en: new RegExp(`^(?:${en})$`) });
 type Form = ReturnType<typeof whole>;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const aliasesOf = (card: string) => CARD_ALIASES[card].map(escape).join("|");
+const isLatin = (alias: string) => /^[a-z]/.test(alias);
+/** A card's aliases that are written in Latin letters, or in Chinese, as one alternation. */
+const aliasesOf = (card: string, latin: boolean) =>
+  CARD_ALIASES[card].filter((alias) => isLatin(alias) === latin).map(escape).join("|") || "(?!)";
 
 const R = {
   home:   whole("(回到|返回|回去)?(待機|待机|首頁|首页|主畫面|主画面|人形|化身)",
@@ -69,15 +72,18 @@ const OPEN_ZH = "打開|打开|開啟|开启|進入|进入|看看|看一下|查�
 const OPEN_EN = "open|show|enter|launch|go to|bring up|pull up|load";
 const CARD_FORMS = CARD_ORDER.map((card) => ({
   card,
-  focus: whole(aliasesOf(card).replace(/ /g, ""), aliasesOf(card)),
-  open: whole(`(${OPEN_ZH})(${aliasesOf(card).replace(/ /g, "")})(卡|卡片)?`,
-              `(${OPEN_EN}) (the )?(${aliasesOf(card)})( card| view| dashboard)?`),
+  focus: whole(aliasesOf(card, false), aliasesOf(card, true)),
+  open: whole(`(${OPEN_ZH})(${aliasesOf(card, false)})(卡|卡片)?`,
+              `(${OPEN_EN}) (the )?(${CARD_ALIASES[card].map(escape).join("|")})( card| view| dashboard)?`),
+  // a Chinese verb before an English name, such as 打開 markets
+  openMixed: new RegExp(`^(?:${OPEN_ZH.split("").join(" ?").replace(/ \?\| \?/g, "|")}) ?(?:${aliasesOf(card, true)}) ?(?:卡 ?片?)?$`),
 }));
 
-/** The sentence without one leading 請, 幫我 or "please": spaced, and squashed for Chinese. */
+/** The sentence without one leading 請, 幫我 or "please" (a recogniser may put spaces inside 幫我):
+    spaced, and squashed for Chinese. */
 function withoutPrefix(n: string) {
-  const spaced = n.replace(/^please /, "");
-  return { spaced, squashed: squash(n).replace(/^(請|请|幫我|帮我|please)/, "") };
+  const spaced = n.replace(/^(?:please(?: |(?=[^a-z ]))|(?:請|请|幫 ?我|帮 ?我) ?)/, "");
+  return { spaced, squashed: squash(spaced) };
 }
 
 /* What the model is told to say (see prompts.ts). Strict so chit-chat never switches modes. */
@@ -107,8 +113,8 @@ export function matchIntent(raw: string, source: IntentSource): Intent | null {
 
   const { spaced, squashed } = withoutPrefix(n);
   const is = ({ zh, en }: Form) => zh.test(squashed) || en.test(spaced);
-  for (const { card, focus, open } of CARD_FORMS) {
-    if (is(open)) return { kind: "open_card", card };
+  for (const { card, focus, open, openMixed } of CARD_FORMS) {
+    if (is(open) || openMixed.test(spaced)) return { kind: "open_card", card };
     if (is(focus)) return { kind: "focus_card", card };
   }
   if (is(R.home)) return { kind: "home" };

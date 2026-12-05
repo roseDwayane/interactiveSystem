@@ -163,8 +163,10 @@ async function record(page: Page, act: () => Promise<void>): Promise<Recording> 
 export const recordIntents = (page: Page, source: IntentSource, ...intents: Intent[]) =>
   record(page, () => emit(page, source, ...intents));
 
-/** Say each sentence to the fake recogniser, one after another, and record everything they cause.
-    Needs `onFreshPage(..., { speech: true })`. */
+/** Say each sentence to the fake recogniser, one after another, and record what they cause. Needs
+    `onFreshPage(..., { speech: true })`. The recorder only counts delays that the shell asks for
+    during its own calls, so an action delayed by a spoken intent (World opening a card) is not
+    waited for: use this only for intents that act at once. */
 export const recordSpeech = (page: Page, ...sentences: string[]) => record(page, async () => {
   for (const sentence of sentences) {
     await say(page, sentence);
