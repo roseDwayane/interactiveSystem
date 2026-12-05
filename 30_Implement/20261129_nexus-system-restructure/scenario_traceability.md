@@ -7,7 +7,7 @@
 
 | 完成的 story | 有證據的 scenario | 其中自動測試 | 其中暫存副本演練 | 其中未重現紀錄 |
 |---|---:|---:|---:|---:|
-| Story 1、2、3、4、5、6、7 | 18/22 | 17 | 1 | 0 |
+| Story 1、2、3、4、5、6、7、8 | 20/22 | 18 | 2 | 0 |
 
 ## Story 1：一次檢查就知道既有行為是否改變
 
@@ -33,6 +33,15 @@
 | S2：不接受清單不會觸發動作 | 自動測試 | `intents.test.ts`：8 句、`hold` 等 4 個舊的暫停說法、句首或句尾多出文字的句子都是 `null`。`e2e/commands.spec.ts`：8 句各在原本會產生效果的狀態說出 | 都得到 `null`；在瀏覽器中被聽到（`ok: false`），沒有任何介面呼叫，模式、聚焦卡片和開啟的卡片都不變 | `7d4db2b`（瀏覽器測試自 `11d61ab` 起） |
 
 TE-7（接受 14 句和 66 個別名，不接受 8 句）：錯誤 0。真實瀏覽器語音辨識由 M5 驗收，尚未執行。
+
+## Story 8：新增卡片只需定義一次
+
+| Scenario | 證據類型 | 證據 | 結果 | 受測版本 |
+|---|---|---|---|---|
+| S1：新增測試卡 | **暫存副本演練**（純函式另有自動測試） | 自動測試：`intents.test.ts`、`prompts.test.ts`、`cards.test.ts` 傳入含 TESTCARD 的清單；`tests/cardCatalogUse.test.mjs` 不傳清單，改用加入 TESTCARD 的卡片目錄。演練：只在副本的 `cardCatalog.ts` 加入 TESTCARD，執行 `e2e/drills/testcard.drill.ts` | World 有 10 張卡；打字、語音和模型確認句都找到 TESTCARD；guest 和 operator 提示詞都包含 TESTCARD 和 `ten`；另外兩份清單不需要修改 | 演練：`cea25c3`，8.7 後用 `009b030` 再執行；自動測試：`009b030` |
+| S2：定義不完整會被擋下 | 自動測試；exit code 由演練確認 | `cardCatalog.test.ts`、`tests/cardDashboards.test.mjs`；副本中缺少別名和未登錄種類的卡片 | `check` exit code 1，錯誤列出 `TESTCARD` 與 `aliases` 或 `dash.kind` | `cea25c3`（演練）、`009b030`（自動測試） |
+
+正式產品仍是 9 張卡（`preflight.spec.ts`）。
 
 ## Story 7：模式與身份規則可獨立驗證
 
