@@ -1,7 +1,8 @@
 /* The SYSTEM card's dashboard (Story 9, UC-9): NEXUS's own state on this computer, read through
    SystemStatusReader. It never reads the shell's stores itself. It reads when it is shown, every
    second while it is shown and not paused, and at once when it resumes. Next and prev move the
-   selection between the four values. A read that throws shows that the data is unavailable. */
+   selection between the four values. A read that throws, or gives anything but four words, shows
+   that the data is unavailable and no values (UC-9 EF-1). After dispose it does nothing. */
 import type { Dashboard, DashHeader, SystemStatus, SystemStatusReader } from "../types";
 import "./system.css";
 
@@ -34,19 +35,22 @@ export function createSystemDashboard(root: HTMLElement, { systemStatus }: { sys
   const $ = (name: string) => root.querySelector(`[data-el="${name}"]`) as HTMLElement;
   const values = new Map(ITEMS.map(({ key }) => [key, root.querySelector(`[data-value="${key}"]`) as HTMLElement]));
   const rows = [...root.querySelectorAll<HTMLElement>("[data-item]")];
-  let active = false, paused = false, selected = 0, timer: number | undefined;
+  let active = false, paused = false, selected = 0, timer: number | undefined, disposed = false;
 
-  function read() {
-    let status: SystemStatus;
+  /** The four values to show, or null when the status cannot be read or is not what it should be. */
+  function readValues(): string[] | null {
     try {
-      status = systemStatus.read();
+      const status: Partial<Record<keyof SystemStatus, unknown>> | null = systemStatus.read();
+      const shown = ITEMS.map(({ key }) => status?.[key]);
+      return shown.every((value) => typeof value === "string" && /^[a-z]+$/.test(value)) ? (shown as string[]) : null;
     } catch {
-      $("error").hidden = false;
-      for (const value of values.values()) value.textContent = "—";
-      return;
+      return null;
     }
-    $("error").hidden = true;
-    for (const { key } of ITEMS) values.get(key)!.textContent = String(status[key]).toUpperCase();
+  }
+  function read() {
+    const shown = readValues();
+    $("error").hidden = shown !== null;
+    ITEMS.forEach(({ key }, i) => { values.get(key)!.textContent = shown ? shown[i].toUpperCase() : "—"; });
   }
   const select = (index: number) => {
     selected = (index + ITEMS.length) % ITEMS.length;
@@ -64,23 +68,23 @@ export function createSystemDashboard(root: HTMLElement, { systemStatus }: { sys
     get paused() { return paused; },
     // like the other dashboards, it runs again each time it is shown
     setActive(on) {
-      if (on === active) return;
+      if (disposed || on === active) return;
       active = on;
       root.classList.toggle("active", on);
       if (on) { paused = false; showPaused(); start(); } else stop();
     },
-    pause() { if (!paused) { paused = true; stop(); showPaused(); } },
-    resume() { if (paused) { paused = false; showPaused(); start(); } },
+    pause() { if (!disposed && !paused) { paused = true; stop(); showPaused(); } },
+    resume() { if (!disposed && paused) { paused = false; showPaused(); start(); } },
     togglePause() { if (paused) api.resume(); else api.pause(); return paused; },
-    next() { select(selected + 1); },
-    prev() { select(selected - 1); },
+    next() { if (!disposed) select(selected + 1); },
+    prev() { if (!disposed) select(selected - 1); },
     setHeader(h: DashHeader) {
       for (const [key, value] of Object.entries(h)) {
         const target = root.querySelector(`[data-h="${key}"]`);
         if (target && value !== undefined) target.innerHTML = value;
       }
     },
-    dispose() { api.setActive(false); root.innerHTML = ""; },
+    dispose() { api.setActive(false); disposed = true; root.innerHTML = ""; },
   };
   return api;
 }

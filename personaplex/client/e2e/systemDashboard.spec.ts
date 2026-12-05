@@ -22,6 +22,8 @@ async function typeCommand(page: Page, text: string) {
 
 test("S1: SYSTEM shows NEXUS's own state, and pause, resume, next and prev each show their result", async ({ page, context }) => {
   const network = await blockExternal(context);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   await MockChat.install(page);
   const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
   await prepareBrowser(page);
@@ -74,6 +76,7 @@ test("S1: SYSTEM shows NEXUS's own state, and pause, resume, next and prev each 
   await expect(dash.locator(".sys")).toHaveCount(0);
   await expect(dash.locator('[data-h="title"]')).toHaveText("PROJECTS");
   expect(network.unexpected).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 /** The SYSTEM recording page, in a context of its own. */
@@ -132,6 +135,11 @@ test("S2: values that were shown disappear when a later read fails", async ({ br
     await system("setReadable", true);
     await expect(page.locator('#dash [data-el="error"]')).toBeHidden();
     await expect(value(page, "connection")).toHaveText("CONNECTED");
+
+    // a result that is not a status, without an error, is unavailable too (UC-9 EF-1)
+    await system("setReadable", "wrong");
+    await expect(page.locator('#dash [data-el="error"]')).toBeVisible();
+    for (const key of ["mode", "camera", "speech", "connection"]) await expect(value(page, key)).toHaveText("—");
   });
 });
 
@@ -142,10 +150,13 @@ test("SYSTEM reads every second only while it is shown", async ({ browser }) => 
     await system("enterWorldAsGuest");
     await settle(page);
     expect(await system("reads")).toBe(0);
+    // it reads at once when shown, then once a second
     await system("openSystem");
+    await expect.poll(() => system("reads"), { timeout: 400 }).toBe(1);
     await expect(value(page, "connection")).toHaveText("CONNECTED");
-    const opened = await system("reads");
-    await expect.poll(() => system("reads"), { timeout: 3000 }).toBeGreaterThanOrEqual(opened + 2);
+    await page.waitForTimeout(3200);
+    expect(await system("reads")).toBeGreaterThanOrEqual(3);
+    expect(await system("reads")).toBeLessThanOrEqual(5);
 
     const stopped = async () => {
       const now = await system("reads");
@@ -157,9 +168,9 @@ test("SYSTEM reads every second only while it is shown", async ({ browser }) => 
     await stopped();
 
     // shown again, it reads at once, and a card of another kind stops it for good
+    const before = await system("reads");
     await system("openSystem");
-    const again = await system("reads");
-    await expect.poll(() => system("reads"), { timeout: 3000 }).toBeGreaterThan(again);
+    await expect.poll(() => system("reads"), { timeout: 400 }).toBe(before + 1);
     await system("openOther");
     await expect(page.locator('#dash [data-h="title"]')).toHaveText("PROJECTS");
     await stopped();

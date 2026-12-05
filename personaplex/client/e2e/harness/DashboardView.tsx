@@ -10,7 +10,7 @@ type Dashboard = {
 };
 type Props = { active: boolean; card: { title: string } | null; dashRef: MutableRefObject<Dashboard | null> };
 
-/* Like both real dashboards, it plays again each time it is shown, but hiding it, or showing it
+/* Like all three real dashboards, it plays again each time it is shown, but hiding it, or showing it
    when it is already shown, does not change whether it is paused. */
 function createDashboard(name: Action["target"]): Dashboard {
   let shown = false, paused = false;

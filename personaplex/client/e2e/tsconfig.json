@@ -4,7 +4,7 @@
     "types": ["node"],
     "allowImportingTsExtensions": false
   },
-  "files": ["harness/vite.config.ts"],
+  "files": ["harness/vite.config.ts", "harness/system/vite.config.ts"],
   "include": [".", "../playwright.config.ts", "../vitest.config.ts", "../vite.config.ts"],
   "exclude": ["harness"]
 }

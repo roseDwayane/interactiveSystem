@@ -63,6 +63,7 @@
 | `personaplex/client/src/nexus/keyboard.ts` | 每個按鍵的功能 |
 | `personaplex/client/src/nexus/voiceSession.ts` | 設定提示詞並重新連線；由 `Queue.tsx` 登記語音連線 |
 | `personaplex/client/src/nexus/ports.ts` | 內層使用的介面，外層負責提供；`testing/fakePorts.ts` 是測試用的替身 |
+| `personaplex/client/src/nexus/systemStatus.ts` | SYSTEM 儀表板讀取的 NEXUS 本機狀態（模式、鏡頭、語音辨識、語音連線）；`app.tsx` 把它交給 `NexusShell` |
 | `personaplex/client/src/nexus/intents.ts` | 中英文指令 → 意圖；模型確認句的嚴格比對（卡片別名在 `cardCatalog.ts`） |
 | `personaplex/client/src/nexus/speech.ts` | Web Speech API 封裝（自動重啟、離線退避） |
 | `personaplex/client/src/nexus/transcript.ts` | 把模型逐字稿拼成句子；回音偵測（丟掉 ASR 聽到的模型自己的聲音） |
@@ -90,7 +91,7 @@
 ```
 
 - `check` 某一項失敗時，仍會執行其他項目。只要有一項失敗或缺少工具，整體就算失敗。
-- `e2e` 每次都從目前的原始碼建置，不會使用或修改 `client/dist`，也不讀取 `.env.local`。後面只能加測試檔名，不能加其他參數。測試使用 8997、8996 和 8995 埠（正式頁面、記錄頁、SYSTEM 記錄頁）；任一個已被占用就會失敗。
+- `e2e` 每次都從目前的原始碼建置，不會使用或修改 `client/dist`，也不讀取 `.env.local`。後面只能加測試檔名，不能加其他參數。測試使用 8997、8996 和 8995 埠（正式頁面、記錄頁、SYSTEM 記錄頁）；任一個已被占用就會失敗。記錄頁（`e2e/harness/`）用替身取代首頁、World 和儀表板；SYSTEM 記錄頁（`e2e/harness/system/`）只取代首頁和 World，並提供讀不到或讀到錯誤資料的狀態，只供測試使用。
 - 完整的 `e2e` 約需 13 分鐘。**期間不要讓電腦睡眠（包括闔上螢幕），也不要同時執行語音模型或其他瀏覽器測試**，否則可能逾時。如果期間睡眠過，結果不算數，請重新執行。
 - `e2e/fixtures/` 是重構前記錄的行為，測試只會比對。**`modeMapping.json` 是設計出來的對照資料，不是記錄。** 只有修正行為時，才能更新受影響的預期值。`e2e/record/` 的錄製程式只適用於重構前的版本，現在會拒絕執行。
 - 兩個指令都**不會自動安裝工具**，也不會使用真實的麥克風、鏡頭、模型或聲紋。測試前後會比較 `speakers.json` 的大小和修改時間，有變動就算失敗。
@@ -125,7 +126,7 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 - **同時只能有一個對話。** 聲紋服務會把所有對話的聲音放在一起辨識，也無法分辨結果屬於哪個瀏覽器。**多人同時使用，或同時開啟多個分頁進行對話時，可能混淆身份**。`conversationId` 和 `seq` 只能防止在同一個對話中重複計算，不能解決這個問題。這項風險尚未用真實語音重現。
 - 語音指令用的是瀏覽器內建辨識（Chrome 會送到 Google），離線時會自動關閉並在 HUD 顯示 `ASR ERROR`；此時仍可靠模型確認句、手勢與鍵盤操作。
 - PersonaPlex 的人設在連線時固定，所以身份確認後是「重新連線」換人設，約 5 秒的散開／重組動畫，對話脈絡會重置。
-- Assistant 的儀表板：SYSTEM 和 HYPERSCANNING 有自己的儀表板，其他 7 張卡共用 Closed-Loop Discovery 示範，只有標題換。要讓一張卡有自己的儀表板：在 `dashboard/` 寫一個建立函式，在 `DashboardView.tsx` 登錄一個新的種類，再把該卡的 `dash.kind` 改成它。儀表板需要讀取 NEXUS 狀態時，只能透過建立時傳入的介面（見 `dashboard/types.ts` 的 `DashboardDeps`），不能直接讀取 `nexusBus` 或 `visualBus`。
+- Assistant 的儀表板：SYSTEM 和 HYPERSCANNING 有自己的儀表板，其他 7 張卡共用 Closed-Loop Discovery 示範，只有標題換。要讓一張卡有自己的儀表板：在 `dashboard/` 寫一個建立函式，在 `DashboardView.tsx` 登錄一個新的種類，再把該卡的 `dash.kind` 改成它。儀表板需要讀取 NEXUS 狀態時，請透過建立時傳入的介面（見 `dashboard/types.ts` 的 `DashboardDeps`），不要直接讀取 `nexusBus` 或 `visualBus`；目前 lint 只對 `dashboard/system/` 強制這條規則，新的儀表板資料夾要在 `client/eslint-layers.js` 的 `MODULES` 加上同樣的規則。
 
 ---
 

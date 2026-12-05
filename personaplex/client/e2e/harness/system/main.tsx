@@ -9,11 +9,13 @@ import { NexusShell } from "../../../src/nexus/NexusShell";
 import { CARDS } from "../../../src/world/cardCatalog";
 import type { SystemPage } from "../types";
 
-let readable = false, reads = 0;
+let readable: boolean | "wrong" = false, reads = 0;
 const status = {
   read() {
     reads++;
     if (!readable) throw new Error("the status cannot be read here");
+    // a reader with a mistake: no error, but not a status either
+    if (readable === "wrong") return { mode: nexusBus.get().mode, camera: undefined } as never;
     return { mode: nexusBus.get().mode, camera: "off", speech: "unsupported", connection: "connected" } as const;
   },
 };
