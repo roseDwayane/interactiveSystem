@@ -2,21 +2,8 @@
    Chinese and English are both accepted. The user's whole sentence must be one command, so that
    everyday talk that only mentions a command word does nothing (Story 3, UC-3). The model only
    triggers on its scripted confirmations. */
+import { CARDS, type CardData } from "../world/cardCatalog";
 import type { Intent, IntentSource } from "./types";
-
-export const CARD_ALIASES: Record<string, string[]> = {
-  SYSTEM:    ["system", "系統", "系统"],
-  SOCIAL:    ["social", "社群", "社交", "社媒"],
-  MARKETS:   ["markets", "market", "stocks", "portfolio", "市場", "市场", "股票", "投資", "投资"],
-  PROJECTS:  ["projects", "project", "專案", "专案", "項目", "项目", "工程"],
-  WEATHER:   ["weather", "forecast", "天氣", "天气", "氣象"],
-  COGNITION: ["cognition", "reasoning", "認知", "认知", "推理"],
-  HYPERSCANNING: ["hyperscanning", "hyperscan", "hyper scanning", "eeg", "gaze", "brain", "brains", "超掃描", "超扫描", "腦波", "脑波", "注視", "注视", "眼動", "眼动", "雙腦", "双脑", "融合"],
-  INTEL:     ["intel", "intelligence", "news", "情報", "情报", "新聞", "新闻"],
-  AUDIO:     ["audio", "music", "spotify", "音樂", "音乐", "音訊", "音频", "聲音"],
-};
-
-export const CARD_ORDER = Object.keys(CARD_ALIASES);
 
 const normalize = (s: string) =>
   s.toLowerCase()
@@ -27,10 +14,11 @@ const normalize = (s: string) =>
 /* Collapsed form for Chinese matching (speech recognisers insert spaces between characters). */
 const squash = (s: string) => s.replace(/\s+/g, "");
 
-export function findCard(text: string): string | null {
+/** The card whose longest alias appears in the text. Tests may pass their own cards. */
+export function findCard(text: string, cards: readonly CardData[] = CARDS): string | null {
   const n = normalize(text), q = squash(n);
   let best: { card: string; len: number } | null = null;
-  for (const [card, aliases] of Object.entries(CARD_ALIASES)) {
+  for (const { title: card, aliases } of cards) {
     for (const a of aliases) {
       const hit = /^[a-z]/.test(a) ? new RegExp(`\\b${a}\\b`).test(n) : q.includes(a);
       if (hit && (!best || a.length > best.len)) best = { card, len: a.length };
@@ -48,8 +36,8 @@ type Form = ReturnType<typeof whole>;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isLatin = (alias: string) => /^[a-z]/.test(alias);
 /** A card's aliases that are written in Latin letters, or in Chinese, as one alternation. */
-const aliasesOf = (card: string, latin: boolean) =>
-  CARD_ALIASES[card].filter((alias) => isLatin(alias) === latin).map(escape).join("|") || "(?!)";
+const aliasesOf = ({ aliases }: CardData, latin: boolean) =>
+  aliases.filter((alias) => isLatin(alias) === latin).map(escape).join("|") || "(?!)";
 
 const R = {
   home:   whole("(回到|返回|回去)?(待機|待机|首頁|首页|主畫面|主画面|人形|化身)",
@@ -70,14 +58,21 @@ const R = {
 
 const OPEN_ZH = "打開|打开|開啟|开启|進入|进入|看看|看一下|查看|顯示|显示|切到|切換到|切换到";
 const OPEN_EN = "open|show|enter|launch|go to|bring up|pull up|load";
-const CARD_FORMS = CARD_ORDER.map((card) => ({
-  card,
+/** The forms for each card, made once for each list of cards. */
+const formsFor = (cards: readonly CardData[]) => cards.map((card) => ({
+  card: card.title,
   focus: whole(aliasesOf(card, false), aliasesOf(card, true)),
   open: whole(`(${OPEN_ZH})(${aliasesOf(card, false)})(卡|卡片)?`,
-              `(${OPEN_EN}) (the )?(${CARD_ALIASES[card].map(escape).join("|")})( card| view| dashboard)?`),
+              `(${OPEN_EN}) (the )?(${card.aliases.map(escape).join("|")})( card| view| dashboard)?`),
   // a Chinese verb before an English name, such as 打開 markets
   openMixed: new RegExp(`^(?:${OPEN_ZH.split("").join(" ?").replace(/ \?\| \?/g, "|")}) ?(?:${aliasesOf(card, true)}) ?(?:卡 ?片?)?$`),
 }));
+const FORMS = new WeakMap<readonly CardData[], ReturnType<typeof formsFor>>();
+const cardForms = (cards: readonly CardData[]) => {
+  let forms = FORMS.get(cards);
+  if (!forms) { forms = formsFor(cards); FORMS.set(cards, forms); }
+  return forms;
+};
 
 /** The sentence without one leading 請, 幫我 or "please" (a recogniser may put spaces inside 幫我):
     spaced, and squashed for Chinese. */
@@ -96,14 +91,15 @@ const MODEL = {
   prev:  /\bprevious card\b/,
 };
 
-export function matchIntent(raw: string, source: IntentSource): Intent | null {
+/** Tests may pass their own cards; the product uses the catalogue. */
+export function matchIntent(raw: string, source: IntentSource, cards: readonly CardData[] = CARDS): Intent | null {
   const n = normalize(raw);
   if (!n) return null;
 
   if (source === "model") {
     if (MODEL.world.test(n)) return { kind: "enter_world" };
     const m = n.match(MODEL.open);
-    if (m) { const card = findCard(m[2]); if (card) return { kind: "open_card", card }; }
+    if (m) { const card = findCard(m[2], cards); if (card) return { kind: "open_card", card }; }
     if (MODEL.home.test(n)) return { kind: "home" };
     if (MODEL.back.test(n)) return { kind: "back" };
     if (MODEL.next.test(n)) return { kind: "next" };
@@ -113,7 +109,7 @@ export function matchIntent(raw: string, source: IntentSource): Intent | null {
 
   const { spaced, squashed } = withoutPrefix(n);
   const is = ({ zh, en }: Form) => zh.test(squashed) || en.test(spaced);
-  for (const { card, focus, open, openMixed } of CARD_FORMS) {
+  for (const { card, focus, open, openMixed } of cardForms(cards)) {
     if (is(open) || openMixed.test(spaced)) return { kind: "open_card", card };
     if (is(focus)) return { kind: "focus_card", card };
   }

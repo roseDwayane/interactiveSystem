@@ -1,7 +1,8 @@
 /* What matchIntent returns for 27 recorded sentences. Only a deliberate change to the commands may
    change an expected value: Story 2 changed two, and Story 3 the eight that UC-3 rejects. */
 import { describe, expect, test } from "vitest";
-import { CARD_ALIASES, matchIntent } from "./intents";
+import { CARDS } from "../world/cardCatalog";
+import { matchIntent } from "./intents";
 import type { Intent } from "./types";
 
 const open = (card: string): Intent => ({ kind: "open_card", card });
@@ -111,7 +112,7 @@ describe("UC-3", () => {
   test("there are 66 aliases, none of them twice, and the matcher uses exactly these", () => {
     expect(aliases).toHaveLength(66);
     expect(new Set(aliases.map(([name]) => name)).size).toBe(66);
-    expect(CARD_ALIASES).toEqual(ALIASES);
+    expect(Object.fromEntries(CARDS.map(({ title, aliases }) => [title, aliases]))).toEqual(ALIASES);
   });
 
   test.each(aliases)("「%s」 alone focuses %s", (name, card) => {
@@ -189,5 +190,24 @@ describe("whole-sentence forms", () => {
     ["Returning to standby.", { kind: "home" }], ["下一步", null], ["pause", null], ["Opening the fridge.", null],
   ])("the model's 「%s」", (sentence, intent) => {
     expect(matchIntent(sentence, "model")).toEqual(intent);
+  });
+});
+
+/* Story 8: the matcher reads the card catalogue, and a test may pass its own. */
+describe("a catalogue passed in", () => {
+  const TESTCARD = { ...CARDS[0], title: "TESTCARD", aliases: ["testcard", "測試卡"] };
+  const cards = [...CARDS, TESTCARD];
+
+  test.each<[string, Intent]>([
+    ["testcard", focus("TESTCARD")], ["測試卡", focus("TESTCARD")], ["open testcard", open("TESTCARD")],
+    ["打開測試卡", open("TESTCARD")], ["天氣", focus("WEATHER")],
+  ])("「%s」 with TESTCARD added", (sentence, intent) => {
+    expect(matchIntent(sentence, "speech", cards)).toEqual(intent);
+  });
+
+  test("the model's confirmation names it too, and without it the real catalogue is used", () => {
+    expect(matchIntent("Opening Testcard.", "model", cards)).toEqual(open("TESTCARD"));
+    expect(matchIntent("Opening Testcard.", "model")).toBeNull();
+    expect(matchIntent("testcard", "speech")).toBeNull();
   });
 });

@@ -9,7 +9,9 @@ test("there are nine recorded cards", () => {
 });
 
 test("every field of every card is the same, in the same order", () => {
-  expect(CARDS).toStrictEqual(recorded.cards);
+  // Story 8 added each card's aliases, which the recording does not have; intents.test.ts checks them
+  const withoutAliases = CARDS.map((card) => Object.fromEntries(Object.entries(card).filter(([key]) => key !== "aliases")));
+  expect(withoutAliases).toStrictEqual(recorded.cards);
 });
 
 test("a card is found by its title in either case, and an unknown one is not", () => {
