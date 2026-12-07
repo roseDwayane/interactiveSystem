@@ -2,7 +2,7 @@
    it uses it. The file here is the invented one that tests/packHyperscanDetails.test.mjs packs. */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { SECTIONS, hasDetails, isUniform, matrixKey, readDetails, unpackMatrix } from "../src/dashboard/hyperscan/details";
+import { PSEUDO_SECTIONS, SECTIONS, hasDetails, isUniform, matrixKey, readDetails, unpackMatrix } from "../src/dashboard/hyperscan/details";
 
 const text = readFileSync(new URL("../e2e/fixtures/hyperscan_details.json", import.meta.url), "utf8");
 const fixture = JSON.parse(text);
@@ -17,8 +17,15 @@ describe("reading the file", () => {
     const details = readDetails(text);
     expect(hasDetails(details)).toBe(true);
     expect(details).toEqual(fixture);
+    expect(Object.keys(details.sections)).toEqual([...SECTIONS, ...PSEUDO_SECTIONS]);
+    expect([SECTIONS.length, PSEUDO_SECTIONS.length]).toEqual([14, 5]);
+  });
+
+  test("a file packed before phase C, without the pseudo-dyad results, is read all the same", () => {
+    const older = changed((d) => { for (const name of PSEUDO_SECTIONS) delete d.sections[name]; });
+    const details = readDetails(older);
+    expect(hasDetails(details)).toBe(true);
     expect(Object.keys(details.sections)).toEqual(SECTIONS);
-    expect(SECTIONS.length).toBe(14);
   });
 
   test.each([
@@ -47,6 +54,9 @@ describe("reading the file", () => {
     ["a number of pairs that is not whole", changed((d) => { d.sections.gaze.source.pairs = "2"; })],
     ["a file name that is not text", changed((d) => { d.sections.gaze.source.files = [1]; })],
     ["a class that is not text", changed((d) => { d.classes = ["Single", 2, "Cooperation"]; })],
+    ["some of the pseudo-dyad results, but not all", changed((d) => { delete d.sections.measures; })],
+    ["a pseudo-dyad section without a source", changed((d) => { delete d.sections.identity.source; })],
+    ["a count found in another way", changed((d) => { d.sections.pseudoPair.source.nFrom = "guess"; })],
   ])("%s is unreadable", (_name, body) => {
     expect(readDetails(body)).toBe("unreadable");
   });

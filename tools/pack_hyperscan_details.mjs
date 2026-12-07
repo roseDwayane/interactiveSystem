@@ -512,6 +512,180 @@ function packEeg(read) {
   };
 }
 
+/* ---------- pseudo dyads: is it the interaction, or who the players are? ---------- */
+
+const PSEUDO = "results/pseudo_dyad";
+const average = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+// numpy's np.std, which the scripts use: divided by the count, not the count less one
+const spreadOf = (list) => { const m = average(list); return Math.sqrt(average(list.map((x) => (x - m) ** 2))); };
+const SEED_COLUMNS = ["rep", "seed", "pseudo_main_acc", "pseudo_main_f1", "pseudo_ibs_acc", "pseudo_ibs_f1"];
+const SUMMARY_FIELDS = ["checkpoint", "real_main_acc", "real_main_f1", "real_ibs_acc", "real_ibs_f1", "pseudo_main_acc_mean", "pseudo_main_acc_std",
+  "pseudo_ibs_acc_mean", "pseudo_ibs_acc_std", "main_acc_drop", "ibs_acc_drop", "chance"];
+
+/** One split's summary and its seeds, checked against each other. */
+function pseudoRun(read, tag, checkpoint) {
+  const summaryFile = `${PSEUDO}/p2_${tag}_summary.json`, seedsFile = `${PSEUDO}/p2_${tag}_pseudo_reps.csv`;
+  const s = need(summaryFile, read.json(summaryFile), SUMMARY_FIELDS);
+  if (!String(s.checkpoint).includes(checkpoint)) throw new PackError(`${summaryFile}: the checkpoint is ${s.checkpoint}, not one of ${checkpoint}`);
+  const seeds = read.table(seedsFile, [], SEED_COLUMNS);
+  if (new Set(seeds.map((r) => r.seed)).size !== seeds.length) throw new PackError(`${seedsFile}: a seed is listed twice`);
+  for (const [head, column] of [["main", "pseudo_main_acc"], ["ibs", "pseudo_ibs_acc"]]) {
+    const values = seeds.map((r) => r[column]);
+    if (!close(average(values), s[`pseudo_${head}_acc_mean`])) throw new PackError(`${summaryFile}: pseudo_${head}_acc_mean is not the mean of ${column} in ${seedsFile}`);
+    if (!close(spreadOf(values), s[`pseudo_${head}_acc_std`])) throw new PackError(`${summaryFile}: pseudo_${head}_acc_std is not the spread of ${column} in ${seedsFile}`);
+    if (!close(s[`${head}_acc_drop`], s[`real_${head}_acc`] - s[`pseudo_${head}_acc_mean`])) throw new PackError(`${summaryFile}: ${head}_acc_drop is not real_${head}_acc minus the pseudo mean`);
+  }
+  if (!close(s.chance, 1 / CLASSES.length)) throw new PackError(`${summaryFile}: chance is ${s.chance}, not 1 / ${CLASSES.length}`);
+  return {
+    chance: s.chance,
+    real: { accuracy: s.real_main_acc, f1: s.real_main_f1, ibsAccuracy: s.real_ibs_acc, ibsF1: s.real_ibs_f1 },
+    pseudo: { accuracy: { mean: s.pseudo_main_acc_mean, std: s.pseudo_main_acc_std }, ibsAccuracy: { mean: s.pseudo_ibs_acc_mean, std: s.pseudo_ibs_acc_std } },
+    seeds: seeds.map((r) => ({ seed: r.seed, accuracy: r.pseudo_main_acc, f1: r.pseudo_main_f1, ibsAccuracy: r.pseudo_ibs_acc, ibsF1: r.pseudo_ibs_f1 })),
+  };
+}
+
+/** The sample-level model is the EEG encoder of this page: the same run, accuracy and samples. */
+function packPseudoSample(read, eeg) {
+  const run = pseudoRun(read, "sample_level", "dualEEG/old_eeg");
+  const summaryFile = `${PSEUDO}/p2_sample_level_summary.json`;
+  if (!close(run.real.accuracy, eeg.metrics.accuracy)) throw new PackError(`${summaryFile}: real_main_acc is ${run.real.accuracy}, but the EEG encoder's run says ${eeg.metrics.accuracy}`);
+  if (!close(run.real.f1, eeg.metrics.f1)) throw new PackError(`${summaryFile}: real_main_f1 is ${run.real.f1}, but the EEG encoder's run says ${eeg.metrics.f1}`);
+
+  const testFile = `${PSEUDO}/p2_significance_main.json`;
+  const test = need(testFile, read.json(testFile), ["head", "acc_real", "drop_mean", "drop_std", "per_seed"]);
+  if (test.head !== "main") throw new PackError(`${testFile}: the head is ${test.head}, not main`);
+  if (!close(test.acc_real, run.real.accuracy)) throw new PackError(`${testFile}: acc_real is not real_main_acc of ${summaryFile}`);
+  if (!Array.isArray(test.per_seed) || test.per_seed.length !== run.seeds.length) throw new PackError(`${testFile}: per_seed does not have the ${run.seeds.length} seeds of the summary`);
+  const seeds = run.seeds.map((seed) => {
+    const t = test.per_seed.find((row) => row.seed === seed.seed);
+    if (!t) throw new PackError(`${testFile}: no test for seed ${seed.seed}`);
+    need(testFile, t, ["acc_pseudo", "drop", "mcnemar_b", "mcnemar_c", "mcnemar_p", "boot_ci_lo", "boot_ci_hi", "boot_p", "n_paired"]);
+    if (!close(t.acc_pseudo, seed.accuracy)) throw new PackError(`${testFile}: seed ${seed.seed} has acc_pseudo ${t.acc_pseudo}, but the seeds file says ${seed.accuracy}`);
+    if (!close(t.drop, run.real.accuracy - t.acc_pseudo)) throw new PackError(`${testFile}: seed ${seed.seed}: drop is not acc_real minus acc_pseudo`);
+    if (t.n_paired !== eeg.n) throw new PackError(`${testFile}: seed ${seed.seed} paired ${t.n_paired} samples, but the EEG encoder's run has ${eeg.n}`);
+    // b counts the samples only the real partner got right: (b − c) / n is the drop
+    if (!close((t.mcnemar_b - t.mcnemar_c) / t.n_paired, t.drop)) throw new PackError(`${testFile}: seed ${seed.seed}: (mcnemar_b − mcnemar_c) / n_paired is not the drop`);
+    return { ...seed, drop: t.drop, onlyRealRight: t.mcnemar_b, onlyPseudoRight: t.mcnemar_c, p: t.mcnemar_p, ci: [t.boot_ci_lo, t.boot_ci_hi], bootP: t.boot_p };
+  });
+  const drops = seeds.map((s) => s.drop);
+  if (!close(test.drop_mean, average(drops)) || !close(test.drop_std, spreadOf(drops))) throw new PackError(`${testFile}: drop_mean and drop_std are not those of its seeds`);
+  return { ...run, seeds, n: eeg.n };
+}
+
+/** The smallest count of windows that makes every accuracy a whole number of them. */
+function countFrom(file, accuracies, most = 100000) {
+  for (let n = 1; n <= most; n++) if (accuracies.every((a) => close(a * n, Math.round(a * n), 1e-6))) return n;
+  throw new PackError(`${file}: no count of windows up to ${most} gives every accuracy`);
+}
+
+/** Another model, trained with whole pairs held out. Its files do not say how many windows it saw. */
+function packPseudoPair(read) {
+  const run = pseudoRun(read, "pair_level", "dualEEG/split_pair");
+  const accuracies = [run.real.accuracy, run.real.ibsAccuracy, ...run.seeds.flatMap((s) => [s.accuracy, s.ibsAccuracy])];
+  return { ...run, n: countFrom(`${PSEUDO}/p2_pair_level_summary.json`, accuracies) };
+}
+
+function packIdentity(read, eeg) {
+  const file = `${PSEUDO}/identity_probe_summary.json`;
+  const s = need(file, read.json(file), ["checkpoint", "n", "n_pairs", "n_classes", "dist_same_pair_cross_class", "dist_same_class_cross_pair",
+    "ratio_spcc_over_sccp", "class_decode_acc", "class_chance", "pair_decode_acc", "pair_chance"]);
+  if (!String(s.checkpoint).includes("dualEEG/old_eeg")) throw new PackError(`${file}: the checkpoint is ${s.checkpoint}, not the EEG encoder's`);
+  if (s.n !== eeg.n) throw new PackError(`${file}: n is ${s.n}, but the EEG encoder's run has ${eeg.n}`);
+  if (s.n_classes !== CLASSES.length || !close(s.class_chance, 1 / CLASSES.length)) throw new PackError(`${file}: n_classes and class_chance are not those of ${CLASSES.length} states`);
+  if (!Number.isInteger(s.n_pairs) || !close(s.pair_chance, 1 / s.n_pairs)) throw new PackError(`${file}: pair_chance is not 1 / n_pairs`);
+  if (!close(s.ratio_spcc_over_sccp, s.dist_same_pair_cross_class / s.dist_same_class_cross_pair)) throw new PackError(`${file}: ratio_spcc_over_sccp is not the ratio of the two distances`);
+  return {
+    pairs: s.n_pairs,
+    state: { decoded: s.class_decode_acc, chance: s.class_chance },
+    pair: { decoded: s.pair_decode_acc, chance: s.pair_chance },
+    distance: { samePairOtherState: s.dist_same_pair_cross_class, sameStateOtherPair: s.dist_same_class_cross_pair },
+  };
+}
+
+/** Each measure left out in turn: what the IBS head gets right, and how well the pair can be told. */
+function packMeasures(read, eeg, sample, identity) {
+  const ordered = (file, s) => {
+    if (JSON.stringify(s.measure_order) !== JSON.stringify(MEASURES)) throw new PackError(`${file}: measure_order is not ${MEASURES.join(", ")}`);
+    if (s.n_windows !== eeg.n) throw new PackError(`${file}: n_windows is ${s.n_windows}, but the EEG encoder's run has ${eeg.n}`);
+    if (!Array.isArray(s.per_measure)) throw new PackError(`${file}: per_measure is missing`);
+    return MEASURES.map((name) => {
+      const row = s.per_measure.find((m) => m.measure === name);
+      if (!row) throw new PackError(`${file}: no row for the measure ${name}`);
+      return row;
+    });
+  };
+  const headFile = `${PSEUDO}/ibs_measure_importance.json`;
+  const head = need(headFile, read.json(headFile), ["checkpoint", "n_windows", "baseline_acc", "baseline_f1", "measure_order", "per_measure"]);
+  // the head that sees only the inter-brain tokens: its accuracy with all of them is the one the pseudo-dyad summary gives
+  if (!close(head.baseline_acc, sample.real.ibsAccuracy) || !close(head.baseline_f1, sample.real.ibsF1)) {
+    throw new PackError(`${headFile}: baseline_acc and baseline_f1 are not the IBS head's real_ibs_acc and real_ibs_f1`);
+  }
+  const headRows = ordered(headFile, head).map((m) => {
+    need(headFile, m, ["acc_without", "f1_without", "drop_acc", "drop_f1"]);
+    if (!close(m.drop_acc, head.baseline_acc - m.acc_without)) throw new PackError(`${headFile}: ${m.measure}: drop_acc is not baseline_acc minus acc_without`);
+    return { name: m.measure, without: m.acc_without, drop: m.drop_acc, f1Without: m.f1_without };
+  });
+  const leakFile = `${PSEUDO}/ibs_measure_identity_leakage.json`;
+  const leak = need(leakFile, read.json(leakFile), ["mode", "n_windows", "n_dyads", "chance_identity", "baseline_identity_decodability", "measure_order", "per_measure"]);
+  if (leak.mode !== "identity") throw new PackError(`${leakFile}: mode is ${leak.mode}, not identity`);
+  if (leak.n_dyads !== identity.pairs || !close(leak.chance_identity, 1 / leak.n_dyads)) throw new PackError(`${leakFile}: n_dyads and chance_identity are not those of the ${identity.pairs} pairs`);
+  const leakRows = ordered(leakFile, leak).map((m) => {
+    need(leakFile, m, ["identity_without", "drop_identity"]);
+    if (!close(m.drop_identity, leak.baseline_identity_decodability - m.identity_without)) throw new PackError(`${leakFile}: ${m.measure}: drop_identity is not the baseline minus identity_without`);
+    return { name: m.measure, without: m.identity_without, drop: m.drop_identity };
+  });
+  return {
+    head: { accuracy: head.baseline_acc, f1: head.baseline_f1, measures: headRows },
+    identity: { decoded: leak.baseline_identity_decodability, chance: leak.chance_identity, measures: leakRows },
+  };
+}
+
+/** Benjamini–Hochberg, as fdr_bh in the pseudo-dyad scripts. */
+function fdr(p) {
+  const order = p.map((_, i) => i).sort((a, b) => p[a] - p[b] || a - b);
+  const ranked = order.map((i, r) => (p[i] * p.length) / (r + 1));
+  for (let r = ranked.length - 2; r >= 0; r--) ranked[r] = Math.min(ranked[r], ranked[r + 1]);
+  const out = new Array(p.length);
+  order.forEach((i, r) => { out[i] = Math.min(1, Math.max(0, ranked[r])); });
+  return out;
+}
+
+/** Rows for every band and measure, once each, with the FDR and the verdict that the file gives. */
+function bandMeasureRows(file, rows) {
+  const corrected = fdr(rows.map((r) => r.p));
+  rows.forEach((r, i) => {
+    if (!close(r.p_fdr, corrected[i])) throw new PackError(`${file}: line ${i + 2}: p_fdr is ${r.p_fdr}, but Benjamini–Hochberg gives ${corrected[i]}`);
+    if (r.significant !== String(r.p_fdr < 0.05).replace(/^./, (c) => c.toUpperCase())) throw new PackError(`${file}: line ${i + 2}: significant is ${r.significant}, but p_fdr is ${r.p_fdr}`);
+  });
+  return BANDS.flatMap((band) => MEASURES.map((measure) => {
+    const found = rows.filter((r) => r.band === band && r.metric === measure);
+    if (found.length !== 1) throw new PackError(`${file}: ${found.length} rows for ${band} ${measure}, not one`);
+    return found[0];
+  }));
+}
+
+/** The synchrony of real pairs against pseudo pairs, before any model: one window of each trial. */
+function packIbsPseudo(read) {
+  const file = `${PSEUDO}/ibs_real_vs_pseudo.csv`;
+  const table = read.table(file, ["band", "metric", "significant"], ["real_mean", "real_std", "pseudo_mean", "pseudo_std", "p", "cohen_d", "n_real", "n_pseudo", "p_fdr"]);
+  if (table.length !== BANDS.length * MEASURES.length) throw new PackError(`${file}: ${table.length} rows, not ${BANDS.length * MEASURES.length}`);
+  const nReal = table[0].n_real, nPseudo = table[0].n_pseudo;
+  if (table.some((r) => r.n_real !== nReal || r.n_pseudo !== nPseudo)) throw new PackError(`${file}: n_real and n_pseudo differ between rows`);
+  const rows = bandMeasureRows(file, table).map((r) => ({
+    band: r.band, measure: r.metric, real: { mean: r.real_mean, std: r.real_std }, pseudo: { mean: r.pseudo_mean, std: r.pseudo_std },
+    d: r.cohen_d, p: r.p, pFdr: r.p_fdr, significant: r.significant === "True",
+  }));
+  const otherFile = `${PSEUDO}/diagnostic_reductions.csv`;
+  const other = read.table(otherFile, ["reduction", "band", "metric", "significant"], ["cohen_d", "p", "p_fdr"]);
+  const names = [...new Set(other.map((r) => r.reduction))];
+  const reductions = names.map((name) => {
+    const own = bandMeasureRows(`${otherFile} (${name})`, other.filter((r) => r.reduction === name));
+    const largest = own.reduce((a, b) => (Math.abs(b.cohen_d) > Math.abs(a.cohen_d) ? b : a));
+    return { name, significant: own.filter((r) => r.significant === "True").length, of: own.length, realAbove: own.filter((r) => r.cohen_d > 0).length, largestD: largest.cohen_d };
+  });
+  return { nReal, nPseudo, rows, reductions };
+}
+
 /** The numbers the page quotes must be the ones in the files they name. */
 function checkQuoted(quoted, gaze, perturbation) {
   const problems = [];
@@ -567,6 +741,18 @@ export function packDetails(analysisDir, quoted) {
   sections.gradcam = section({ run: "dualEEG/old_eeg", split: SAMPLE_LEVEL, n: gradcam.limit, atMost: true }, gradcam);
   const eegEntropy = packEegEntropy(read, eeg.ibs.channels);
   sections.eegEntropy = section({ run: "entropy_analysis", split: null, n: eegEntropy.n }, eegEntropy);
+
+  const eegRun = { run: "dualEEG/old_eeg", split: SAMPLE_LEVEL, n: eeg.n };
+  const sample = packPseudoSample(read, eeg);
+  sections.pseudoSample = section(eegRun, sample);
+  const pair = packPseudoPair(read);
+  sections.pseudoPair = section({ run: "dualEEG/split_pair", split: "pair-level", n: pair.n, nFrom: "accuracies" }, pair);
+  const identity = packIdentity(read, eeg);
+  sections.identity = section({ ...eegRun, pairs: identity.pairs }, identity);
+  sections.measures = section({ ...eegRun, pairs: identity.pairs }, packMeasures(read, eeg, sample, identity));
+  const ibsPseudo = packIbsPseudo(read);
+  // n counts trials: one window of each
+  sections.ibsPseudo = section({ run: "pseudo_dyad_bootstrap", split: SAMPLE_LEVEL, n: ibsPseudo.nReal }, ibsPseudo);
 
   checkQuoted(quoted, gaze, perturbation);
   return { version: 1, classes: CLASSES, sections };

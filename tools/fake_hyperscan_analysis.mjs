@@ -180,6 +180,86 @@ export function fakeAnalysis() {
   files["raw_result/entropy_analysis/eeg_entropy_raw_corrected.csv"] = csv(["pair_id", "player", "trial_idx", "condition", "mean_entropy", "Fp1", "Pz", "Cz"],
     CLASSES.flatMap((name, c) => [0, 1].map((trial) => [91, "A_player", trial, name, 5, 5 + c + trial * 0.5, 4 + c + trial * 0.5, 3 + c + trial * 0.5])));
 
+  /* ---- pseudo dyads: the EEG run above (31 samples, 2 pairs), and another model held out by pair (40) ---- */
+  const PSEUDO = "results/pseudo_dyad";
+  const eegN = sum(eegMatrix.flat()), eegRight = sum(eegMatrix.map((row, i) => row[i]));
+  const mean = (list) => sum(list) / list.length;
+  const spread = (list) => Math.sqrt(mean(list.map((x) => (x - mean(list)) ** 2)));
+  const seedRows = (n, main, ibs) => main.map((right, i) => ({ rep: i, seed: 42 + i, acc: right / n, f1: right / n - 0.05 - i * 0.001, ibs: ibs[i] / n, ibsF1: ibs[i] / n - 0.04 - i * 0.001 }));
+  const pseudoFiles = (tag, checkpoint, n, real, rows) => {
+    files[`${PSEUDO}/p2_${tag}_pseudo_reps.csv`] = csv(["rep", "seed", "pseudo_main_acc", "pseudo_main_f1", "pseudo_ibs_acc", "pseudo_ibs_f1"],
+      rows.map((r) => [r.rep, r.seed, r.acc, r.f1, r.ibs, r.ibsF1]));
+    const main = rows.map((r) => r.acc), ibs = rows.map((r) => r.ibs);
+    files[`${PSEUDO}/p2_${tag}_summary.json`] = JSON.stringify({
+      tag, checkpoint, real_main_acc: real.acc, real_main_f1: real.f1, real_ibs_acc: real.ibs, real_ibs_f1: real.ibsF1,
+      pseudo_main_acc_mean: mean(main), pseudo_main_acc_std: spread(main), pseudo_ibs_acc_mean: mean(ibs), pseudo_ibs_acc_std: spread(ibs),
+      main_acc_drop: real.acc - mean(main), ibs_acc_drop: real.ibs - mean(ibs), chance: 1 / 3,
+    }, null, 2);
+  };
+  // the real partner: 20 of 31 right; with a stranger 17, 19, 18, 16 and 20 (seeds 42 to 46)
+  const sampleReal = { acc: eegRight / eegN, f1: 0.63, ibs: 21 / eegN, ibsF1: 0.64 };
+  const sampleSeeds = seedRows(eegN, [17, 19, 18, 16, 20], [15, 18, 17, 16, 19]);
+  pseudoFiles("sample_level", "invented/dualEEG/old_eeg/best_model.pt", eegN, sampleReal, sampleSeeds);
+  const tests = sampleSeeds.map((r, i) => {
+    const drop = sampleReal.acc - r.acc, b = [5, 3, 4, 6, 2][i], c = b - Math.round(drop * eegN);
+    return { seed: r.seed, acc_pseudo: r.acc, drop, mcnemar_b: b, mcnemar_c: c, mcnemar_p: [0.03, 0.4, 0.2, 0.01, 1][i],
+      boot_diff: drop, boot_ci_lo: drop - 0.05 - i * 0.01, boot_ci_hi: drop + 0.06 + i * 0.01, boot_p: [0.02, 0.3, 0.15, 0.008, 0.6][i], n_paired: eegN };
+  });
+  files[`${PSEUDO}/p2_significance_main.json`] = JSON.stringify({
+    checkpoint: "invented/dualEEG/old_eeg/best_model.pt", head: "main", acc_real: sampleReal.acc,
+    drop_mean: mean(tests.map((t) => t.drop)), drop_std: spread(tests.map((t) => t.drop)),
+    drop_min: Math.min(...tests.map((t) => t.drop)), drop_max: Math.max(...tests.map((t) => t.drop)),
+    primary_seed: 42, per_seed: tests,
+  }, null, 2);
+  // held out by pair: 40 windows, 13 right with the real partner, about as many with a stranger
+  pseudoFiles("pair_level", "invented/dualEEG/split_pair/best_model.pt", 40, { acc: 13 / 40, f1: 0.27, ibs: 14 / 40, ibsF1: 0.28 },
+    seedRows(40, [14, 12, 15, 13, 11], [13, 15, 12, 14, 17]));
+
+  files[`${PSEUDO}/identity_probe_summary.json`] = JSON.stringify({
+    checkpoint: "invented/dualEEG/old_eeg/best_model.pt", split: "val", n: eegN, n_pairs: 2, n_classes: 3,
+    dist_same_pair_cross_class: 0.62, dist_same_class_cross_pair: 0.4, ratio_spcc_over_sccp: 0.62 / 0.4,
+    class_decode_acc: 0.58, class_chance: 1 / 3, pair_decode_acc: 0.81, pair_chance: 0.5,
+  }, null, 2);
+  // the IBS head with all its tokens is the real_ibs_acc above; each measure left out takes off a different amount
+  const headDrops = [0.002, -0.001, 0.004, 0, 0.007, 0.003, -0.002];
+  files[`${PSEUDO}/ibs_measure_importance.json`] = JSON.stringify({
+    checkpoint: "invented/dualEEG/old_eeg/best_model.pt", n_windows: eegN, baseline_acc: sampleReal.ibs, baseline_f1: sampleReal.ibsF1,
+    measure_order: MEASURES,
+    per_measure: MEASURES.map((measure, m) => ({ measure, measure_idx: m, acc_without: sampleReal.ibs - headDrops[m], f1_without: sampleReal.ibsF1 - headDrops[m] / 2, drop_acc: headDrops[m], drop_f1: headDrops[m] / 2 })),
+  }, null, 2);
+  const leakDrops = [0.01, 0.03, -0.02, 0.005, 0.02, 0, 0.015];
+  files[`${PSEUDO}/ibs_measure_identity_leakage.json`] = JSON.stringify({
+    checkpoint: "invented/dualEEG/old_eeg/best_model.pt", mode: "identity", n_windows: eegN, n_dyads: 2, chance_identity: 0.5,
+    baseline_identity_decodability: 0.77, measure_order: MEASURES,
+    per_measure: MEASURES.map((measure, m) => ({ measure, measure_idx: m, identity_without: 0.77 - leakDrops[m], drop_identity: leakDrops[m] })),
+  }, null, 2);
+
+  // 42 rows of invented synchrony; each file lists them by p_fdr, as the scripts sort them
+  const bh = (p) => {
+    const order = p.map((_, i) => i).sort((a, b) => p[a] - p[b] || a - b);
+    const ranked = order.map((i, r) => (p[i] * p.length) / (r + 1));
+    for (let r = ranked.length - 2; r >= 0; r--) ranked[r] = Math.min(ranked[r], ranked[r + 1]);
+    const out = []; order.forEach((i, r) => { out[i] = Math.min(1, ranked[r]); }); return out;
+  };
+  /** `far` rows differ a lot (and are significant after the correction when `keep` is true); `sign` turns d round. */
+  const synchrony = (shift, keep, sign = 1) => {
+    const rows = BANDS.flatMap((band, b) => MEASURES.map((metric, m) => {
+      const k = b * 7 + m, far = k === 9 || k === 23;
+      const p = far && keep ? (k === 9 ? 0.0001 : 0.0004) : Number((0.06 + ((k * 37 + shift) % 42) / 46).toFixed(4));
+      const d = sign * (far ? 0.9 : ((k % 5) - 2) * 0.05);
+      return { band, metric, real: 0.1 + k * 0.003, pseudo: 0.1 + k * 0.003 - (far ? 0.02 : ((k % 5) - 2) * 0.001), p, d };
+    }));
+    const pFdr = bh(rows.map((r) => r.p));
+    return rows.map((r, i) => ({ ...r, pFdr: pFdr[i], significant: pFdr[i] < 0.05 ? "True" : "False" })).sort((a, b) => a.pFdr - b.pFdr || a.p - b.p);
+  };
+  files[`${PSEUDO}/ibs_real_vs_pseudo.csv`] = csv(
+    ["band", "metric", "real_mean", "real_std", "pseudo_mean", "pseudo_std", "t_stat", "p", "cohen_d", "n_real", "n_pseudo", "p_fdr", "significant"],
+    synchrony(0, true).map((r) => [r.band, r.metric, f(r.real), 0.02, f(r.pseudo), 0.021, f(r.d * 3), r.p, r.d, 12, 12, r.pFdr, r.significant]));
+  // the other ways to reduce a matrix: only "diag" keeps two rows significant, and "maxoff" has d the other way round
+  files[`${PSEUDO}/diagnostic_reductions.csv`] = csv(["reduction", "band", "metric", "real_mean", "pseudo_mean", "cohen_d", "p", "p_fdr", "significant"],
+    [["offdiag", false, 1], ["diag", true, 1], ["maxoff", false, -1]].flatMap(([reduction, keep, sign], i) =>
+      synchrony(i * 5 + 1, keep, sign).map((r) => [reduction, r.band, r.metric, f(r.real), f(r.pseudo), r.d, r.p, r.pFdr, r.significant])));
+
   const quoted = {
     gazeEarlyConcat: { value: Number(gazeAccuracy.toFixed(4)), n: gaze.length, source: "invented.csv · invented" },
     eegNoise: { level: 0.5, value: 0.75, n: 8, source: "invented.csv · invented" },

@@ -33,8 +33,9 @@ const FUSION = "raw_result/fuzzy_fusion";
 const EEG = "raw_result/dualEEG_old_eeg";
 const SECTIONS = [
   "fusion", "classes", "calibrate", "entropy", "fuzzify", "rules", "defuzzify", "verdict", "perturbation",
-  "gaze", "gazeEntropy", "eeg", "gradcam", "eegEntropy",
+  "gaze", "gazeEntropy", "eeg", "gradcam", "eegEntropy", "pseudoSample", "pseudoPair", "identity", "measures", "ibsPseudo",
 ];
+const PSEUDO = "results/pseudo_dyad";
 
 /** The numbers of a packed matrix, read without the page's own code. */
 function unpack(packed, size) {
@@ -54,7 +55,7 @@ describe("what is packed", () => {
       expect(source.kind, name).toBe("real");
       expect(source.run, name).toMatch(/^[\w/]+$/);
       expect(Number.isInteger(source.n) && source.n > 0, name).toBe(true);
-      expect(source.split === null || source.split === "sample-level", name).toBe(true);
+      expect([null, "sample-level", "pair-level"], name).toContain(source.split);
       expect(source.files.length, name).toBeGreaterThan(0);
       for (const file of source.files) expect(existsSync(join(root, file)), `${name}: ${file}`).toBe(true);
     }
@@ -66,6 +67,45 @@ describe("what is packed", () => {
     expect(details.sections.gaze.source.pairs).toBe(2);
     expect(details.sections.gradcam.source.atMost).toBe(true);
     expect(details.sections.fusion.source.atMost).toBeUndefined();
+    // phase C: the pseudo-dyad checks of the EEG encoder's run, and of another model held out by pair
+    expect(n).toMatchObject({ pseudoSample: 31, pseudoPair: 40, identity: 31, measures: 31, ibsPseudo: 12 });
+    expect(details.sections.pseudoPair.source).toMatchObject({ run: "dualEEG/split_pair", split: "pair-level", nFrom: "accuracies" });
+    expect(details.sections.identity.source.pairs).toBe(2);
+    expect(details.sections.pseudoSample.source.nFrom).toBeUndefined();
+  });
+
+  test("the pseudo-dyad checks keep every seed, and each number where the files put it", () => {
+    const sample = details.sections.pseudoSample, eeg = details.sections.eeg;
+    expect(sample.real.accuracy).toBe(eeg.metrics.accuracy);
+    expect(sample.real).toMatchObject({ f1: 0.63, ibsAccuracy: 21 / 31, ibsF1: 0.64 });
+    expect(sample.seeds.map((s) => [s.seed, Math.round(s.accuracy * 31), Math.round(s.ibsAccuracy * 31), s.onlyRealRight, s.onlyPseudoRight, s.p]))
+      .toEqual([[42, 17, 15, 5, 2, 0.03], [43, 19, 18, 3, 2, 0.4], [44, 18, 17, 4, 2, 0.2], [45, 16, 16, 6, 2, 0.01], [46, 20, 19, 2, 2, 1]]);
+    expect(sample.pseudo.accuracy.mean).toBeCloseTo(18 / 31, 12);
+    expect(sample.pseudo.accuracy.std).toBeCloseTo(Math.sqrt(2) / 31, 12);
+    expect(sample.seeds[0].ci[0]).toBeCloseTo(3 / 31 - 0.05, 12);
+    expect(sample.seeds[0].ci[1]).toBeCloseTo(3 / 31 + 0.06, 12);
+
+    const pair = details.sections.pseudoPair;
+    expect([pair.real.accuracy, pair.real.ibsAccuracy, pair.seeds.map((s) => s.accuracy * 40)]).toEqual([13 / 40, 14 / 40, [14, 12, 15, 13, 11]]);
+    expect(details.sections.identity).toMatchObject({ pairs: 2, state: { decoded: 0.58 }, pair: { decoded: 0.81, chance: 0.5 }, distance: { samePairOtherState: 0.62, sameStateOtherPair: 0.4 } });
+
+    const { head, identity } = details.sections.measures;
+    expect(head.accuracy).toBe(sample.real.ibsAccuracy);
+    expect(head.measures.map((m) => [m.name, m.drop])).toEqual([["PLV", 0.002], ["PLI", -0.001], ["wPLI", 0.004], ["Coherence", 0], ["Power_Corr", 0.007], ["Phase_Diff", 0.003], ["Time_Corr", -0.002]]);
+    expect(identity.decoded).toBe(0.77);
+    expect(identity.measures.map((m) => m.drop)).toEqual([0.01, 0.03, -0.02, 0.005, 0.02, 0, 0.015]);
+
+    // the files list the 42 rows by p; the page gets them band by band
+    const ibs = details.sections.ibsPseudo;
+    expect(ibs.rows.map((r) => `${r.band} ${r.measure}`).slice(0, 8)).toEqual([
+      "broadband PLV", "broadband PLI", "broadband wPLI", "broadband Coherence", "broadband Power_Corr", "broadband Phase_Diff", "broadband Time_Corr", "delta PLV"]);
+    expect(ibs.rows.filter((r) => r.significant).map((r) => `${r.band} ${r.measure}`)).toEqual(["delta wPLI", "alpha wPLI"]);
+    expect([ibs.nReal, ibs.nPseudo]).toEqual([12, 12]);
+    expect(ibs.reductions).toEqual([
+      { name: "offdiag", significant: 0, of: 42, realAbove: 16, largestD: 0.9 },
+      { name: "diag", significant: 2, of: 42, realAbove: 16, largestD: 0.9 },
+      { name: "maxoff", significant: 0, of: 42, realAbove: 18, largestD: -0.9 },
+    ]);
   });
 
   test("the files under outputs/ are never read", () => {
@@ -163,6 +203,32 @@ describe("what stops the packing", () => {
       /analyze_eeg\.py: run_gradcam_analysis no longer passes max_samples/],
     ["failures that are not the wrong samples", { [`${FUSION}/06_modality_comparison/failure_cases.csv`]: (text) => `${text.trim().split("\n").slice(0, -1).join("\n")}\n` },
       /failure_cases\.csv: 3 rows, but .*correction_samples\.csv has 4 samples that the fusion got wrong/],
+    // phase C
+    ["a pseudo-dyad file that is missing", { [`${PSEUDO}/identity_probe_summary.json`]: null }, /identity_probe_summary\.json: the file is missing/],
+    ["a seed that the summary does not average", { [`${PSEUDO}/p2_sample_level_pseudo_reps.csv`]: (text) => text.replace(/^(0,42,)[^,]*/m, "$10.6") },
+      /p2_sample_level_summary\.json: pseudo_main_acc_mean is not the mean of pseudo_main_acc/],
+    ["a spread with the count less one", { [`${PSEUDO}/p2_pair_level_summary.json`]: (text) => text.replace(/"pseudo_ibs_acc_std": [\d.e-]+/, '"pseudo_ibs_acc_std": 0.044') },
+      /p2_pair_level_summary\.json: pseudo_ibs_acc_std is not the spread of pseudo_ibs_acc/],
+    ["a real partner from another run than the EEG encoder's", { [`${PSEUDO}/p2_sample_level_summary.json`]: (text) => text.replace(/"real_main_f1": [\d.]+/, '"real_main_f1": 0.7') },
+      /p2_sample_level_summary\.json: real_main_f1 is 0\.7, but the EEG encoder's run says 0\.63/],
+    ["a pair-level summary of the sample-level model", { [`${PSEUDO}/p2_pair_level_summary.json`]: (text) => text.replace("split_pair", "old_eeg") },
+      /p2_pair_level_summary\.json: the checkpoint is .*old_eeg.*, not one of dualEEG\/split_pair/],
+    ["b and c of a seed the wrong way round", { [`${PSEUDO}/p2_significance_main.json`]: (text) => text.replace('"mcnemar_b": 5', '"mcnemar_b": 2').replace('"mcnemar_c": 2,\n      "mcnemar_p": 0.03', '"mcnemar_c": 5,\n      "mcnemar_p": 0.03') },
+      /p2_significance_main\.json: seed 42: \(mcnemar_b − mcnemar_c\) \/ n_paired is not the drop/],
+    ["a test on other samples", { [`${PSEUDO}/p2_significance_main.json`]: (text) => text.replace(/"n_paired": 31/, '"n_paired": 30') },
+      /p2_significance_main\.json: seed 42 paired 30 samples, but the EEG encoder's run has 31/],
+    ["an identity probe on other samples", { [`${PSEUDO}/identity_probe_summary.json`]: (text) => text.replace('"n": 31', '"n": 32') },
+      /identity_probe_summary\.json: n is 32, but the EEG encoder's run has 31/],
+    ["a head that is not the IBS head", { [`${PSEUDO}/ibs_measure_importance.json`]: (text) => text.replace(/"baseline_acc": [\d.]+/, '"baseline_acc": 0.6451612903225806') },
+      /ibs_measure_importance\.json: baseline_acc and baseline_f1 are not the IBS head's/],
+    ["measures in another order", { [`${PSEUDO}/ibs_measure_identity_leakage.json`]: (text) => text.replace('"PLV",\n    "PLI"', '"PLI",\n    "PLV"') },
+      /ibs_measure_identity_leakage\.json: measure_order is not PLV, PLI/],
+    ["an FDR that is not Benjamini–Hochberg", { [`${PSEUDO}/ibs_real_vs_pseudo.csv`]: (text) => text.replace(/^(delta,wPLI,(?:[^,]*,){9})[^,]*/m, "$10.0049") },
+      /ibs_real_vs_pseudo\.csv: line 2: p_fdr is 0\.0049, but Benjamini–Hochberg gives 0\.0042/],
+    ["a verdict that its p does not give", { [`${PSEUDO}/diagnostic_reductions.csv`]: (text) => text.replace(/^(diag,delta,wPLI,.*),True$/m, "$1,False") },
+      /diagnostic_reductions\.csv \(diag\): line 2: significant is False, but p_fdr is/],
+    ["a band and measure twice", { [`${PSEUDO}/ibs_real_vs_pseudo.csv`]: (text) => text.replace(/^theta,Phase_Diff,/m, "delta,wPLI,") },
+      /ibs_real_vs_pseudo\.csv: 2 rows for delta wPLI, not one/],
   ];
 
   test.each(cases)("%s", (_name, changes, message) => {

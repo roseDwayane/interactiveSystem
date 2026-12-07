@@ -5,13 +5,42 @@
    them unreadable (detailLayer.ts). */
 
 /** Where a section's numbers come from. Every detail page shows this. */
-/** `atMost`: the analysis looked at no more than `n` samples, and the files do not say how many. */
-export type Source = { kind: "real"; run: string; split: string | null; n: number; pairs?: number; atMost?: boolean; files: string[] };
+/** `atMost`: the analysis looked at no more than `n` samples, and the files do not say how many.
+    `nFrom: "accuracies"`: the files do not say how many either; `n` is the smallest count that makes
+    every accuracy in them a whole number of samples. */
+export type Source = { kind: "real"; run: string; split: string | null; n: number; pairs?: number; atMost?: boolean; nFrom?: "accuracies"; files: string[] };
 
 export type Histogram = { edges: number[]; counts: number[] };
 export type PackedMatrix = { constant: number } | { min: number; max: number; bytes: 2 | 4; data: string };
 type Named<T> = T & { name: string };
 type Spread = { mean: number; std: number };
+
+/* Phase C: is it the interaction, or who the players are? Each validation sample is given to an EEG
+   model with its real partner, and with player B swapped for one of another pair in the same state. */
+type Heads = { accuracy: number; f1: number; ibsAccuracy: number; ibsF1: number };
+type PseudoSeed = Heads & { seed: number };
+type PseudoRun = { source: Source; chance: number; real: Heads; pseudo: { accuracy: Spread; ibsAccuracy: Spread }; n: number };
+export type PseudoSections = {
+  pseudoSample: PseudoRun & {
+    seeds: (PseudoSeed & { drop: number; onlyRealRight: number; onlyPseudoRight: number; p: number; ci: [number, number]; bootP: number })[];
+  };
+  pseudoPair: PseudoRun & { seeds: PseudoSeed[] };
+  identity: {
+    source: Source; pairs: number;
+    state: { decoded: number; chance: number }; pair: { decoded: number; chance: number };
+    distance: { samePairOtherState: number; sameStateOtherPair: number };
+  };
+  measures: {
+    source: Source;
+    head: { accuracy: number; f1: number; measures: Named<{ without: number; drop: number; f1Without: number }>[] };
+    identity: { decoded: number; chance: number; measures: Named<{ without: number; drop: number }>[] };
+  };
+  ibsPseudo: {
+    source: Source; nReal: number; nPseudo: number;
+    rows: { band: string; measure: string; real: Spread; pseudo: Spread; d: number; p: number; pFdr: number; significant: boolean }[];
+    reductions: Named<{ significant: number; of: number; realAbove: number; largestD: number }>[];
+  };
+};
 
 export type Details = {
   version: 1;
@@ -75,7 +104,7 @@ export type Details = {
     };
     gradcam: { source: Source; limit: number; byBand: Named<{ values: number[] }>[]; byFrequency: { hz: number[]; values: number[][] } };
     eegEntropy: { source: Source; n: number; byCondition: Named<{ n: number } & Spread>[]; channels: string[]; byChannel: number[][] };
-  };
+  } & Partial<PseudoSections>;
 };
 
 export type SectionName = keyof Details["sections"];
@@ -83,6 +112,10 @@ export const SECTIONS: SectionName[] = [
   "fusion", "classes", "calibrate", "entropy", "fuzzify", "rules", "defuzzify", "verdict", "perturbation",
   "gaze", "gazeEntropy", "eeg", "gradcam", "eegEntropy",
 ];
+
+/** Packed since phase C. A file packed before has none of them, and is read all the same: the
+    pages then say that these results need packing again. A file with only some is unreadable. */
+export const PSEUDO_SECTIONS: (keyof PseudoSections)[] = ["pseudoSample", "pseudoPair", "identity", "measures", "ibsPseudo"];
 
 /** What the page has instead of the results: not asked for yet, on its way, absent, or not usable. */
 export type DetailsState = Details | "idle" | "loading" | "missing" | "unreadable";
@@ -93,6 +126,7 @@ const isSource = (s: unknown): boolean => {
   return typeof source === "object" && source !== null && source.kind === "real" && typeof source.run === "string"
     && (source.split === null || typeof source.split === "string") && Number.isInteger(source.n)
     && (source.pairs === undefined || Number.isInteger(source.pairs))
+    && (source.nFrom === undefined || source.nFrom === "accuracies")
     && Array.isArray(source.files) && source.files.length > 0 && source.files.every((file) => typeof file === "string");
 };
 
@@ -106,7 +140,10 @@ export function readDetails(text: string): Details | "missing" | "unreadable" {
   if (typeof details !== "object" || details === null || details.version !== 1) return "unreadable";
   if (!Array.isArray(details.classes) || details.classes.length !== 3 || !details.classes.every((name) => typeof name === "string") || typeof details.sections !== "object" || details.sections === null) return "unreadable";
   const sections = details.sections as Record<string, { source?: unknown } | undefined>;
-  return SECTIONS.every((name) => isSource(sections[name]?.source)) ? (details as Details) : "unreadable";
+  if (!SECTIONS.every((name) => isSource(sections[name]?.source))) return "unreadable";
+  const later = PSEUDO_SECTIONS.filter((name) => sections[name] !== undefined);
+  if (later.length > 0 && (later.length < PSEUDO_SECTIONS.length || !later.every((name) => isSource(sections[name]?.source)))) return "unreadable";
+  return details as Details;
 }
 
 export const matrixKey = (className: string, band: string, measure: string) => `${className}|${band}|${measure}`;
