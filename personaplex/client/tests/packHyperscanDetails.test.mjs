@@ -227,6 +227,8 @@ describe("what stops the packing", () => {
       /ibs_real_vs_pseudo\.csv: line 2: p_fdr is 0\.0049, but Benjamini–Hochberg gives 0\.0042/],
     ["a verdict that its p does not give", { [`${PSEUDO}/diagnostic_reductions.csv`]: (text) => text.replace(/^(diag,delta,wPLI,.*),True$/m, "$1,False") },
       /diagnostic_reductions\.csv \(diag\): line 2: significant is False, but p_fdr is/],
+    ["a reduction with a row too many", { [`${PSEUDO}/diagnostic_reductions.csv`]: (text) => `${text}diag,kappa,PLV,0.1,0.1,0,0.5,1,False\n` },
+      /diagnostic_reductions\.csv \(diag\): 43 rows, not 42/],
     ["a band and measure twice", { [`${PSEUDO}/ibs_real_vs_pseudo.csv`]: (text) => text.replace(/^theta,Phase_Diff,/m, "delta,wPLI,") },
       /ibs_real_vs_pseudo\.csv: 2 rows for delta wPLI, not one/],
   ];

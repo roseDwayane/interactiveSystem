@@ -72,7 +72,8 @@ export function createNavigation({ navigation, identityStatus, views, log, help,
       /* A page, named by voice or picked by a gesture, opens only on the dashboard on screen. Opening
          the page that is already open leaves it open. */
       if (intent.kind === "open" && intent.page !== undefined) {
-        if (navigation.get().mode !== "assistant") return;
+        // the speech was already shown as a command, so say why nothing happens
+        if (navigation.get().mode !== "assistant") return log.write("DASH", `PAGE ${intent.page.toUpperCase()} · ONLY IN ASSISTANT`, false);
         const opened = views.dashboard()?.openDetail?.(intent.page) ?? false;
         return log.write("DASH", opened ? `DETAIL ${intent.page.toUpperCase()}` : `NO PAGE ${intent.page.toUpperCase()} HERE`, false);
       }

@@ -359,13 +359,13 @@ describe("open with a page", () => {
     }
   });
 
-  test("in World and in Embodied it does nothing at all: not even the focused card opens", () => {
+  test("in World and in Embodied it only says so: not even the focused card opens", () => {
     for (const mode of ["world", "embodied"] as const) {
       const { nav, asked, calls, saves, scheduler } = shown(mode);
       nav.handle({ kind: "open", page: "timeline" }, "speech");
       scheduler.pass(1000);
       expect(asked, mode).toEqual([]);
-      expect(calls, mode).toEqual([]);
+      expect(calls.map(({ call, args }) => [call, args]), mode).toEqual([["ActivityLog.write", ["DASH", "PAGE TIMELINE · ONLY IN ASSISTANT", false]]]);
       expect(saves, mode).toEqual([]);
     }
   });

@@ -652,6 +652,7 @@ function fdr(p) {
 
 /** Rows for every band and measure, once each, with the FDR and the verdict that the file gives. */
 function bandMeasureRows(file, rows) {
+  if (rows.length !== BANDS.length * MEASURES.length) throw new PackError(`${file}: ${rows.length} rows, not ${BANDS.length * MEASURES.length}`);
   const corrected = fdr(rows.map((r) => r.p));
   rows.forEach((r, i) => {
     if (!close(r.p_fdr, corrected[i])) throw new PackError(`${file}: line ${i + 2}: p_fdr is ${r.p_fdr}, but Benjamini–Hochberg gives ${corrected[i]}`);

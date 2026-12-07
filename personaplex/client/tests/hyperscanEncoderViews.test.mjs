@@ -203,9 +203,10 @@ describe("II · EEG ENCODER · the pseudo-dyad checks", () => {
     expect(raw).toContain("DELTA WPLI 0.1270 ± 0.0200 0.1070 ± 0.0210 +0.900 1.0e-4 0.004 DELTA COHERENCE");
     const rows = html.slice(html.indexOf("RAW SYNCHRONY")).match(/<tr><td>[A-Z]+<\/td><td class="num">/g);
     expect(rows).toHaveLength(42);
-    expect(raw).toContain("MATRIX REDUCED TO SIGNIFICANT REAL ABOVE PSEUDO LARGEST COHEN d MEAN OF ALL PAIRS OF CHANNELS 0 OF 42 16 OF 42 +0.900 "
+    expect(raw).toContain("MATRIX REDUCED TO SIGNIFICANT REAL ABOVE PSEUDO LARGEST COHEN d MEAN OVER PAIRS OF DIFFERENT CHANNELS 0 OF 42 16 OF 42 +0.900 "
       + "SAME CHANNEL IN BOTH PLAYERS 2 OF 42 16 OF 42 +0.900 STRONGEST PAIR OF CHANNELS 0 OF 42 18 OF 42 −0.900");
-    expect(raw).toContain("on a subsample whose size the file does not give");
+    expect(raw).toContain("Each matrix is reduced to the mean over every pair of two different channels.");
+    expect(raw).toContain("The same test on a subsample of trials whose size the file does not give, with each matrix reduced in three ways (the first as above):");
   });
 
   test("a file packed before them still shows the encoder, and says that these need packing again", () => {

@@ -74,7 +74,7 @@ const pageFormsFor = (cards: readonly CardData[]) => cards.flatMap(({ pages = []
   page: page.id,
   open: whole(`(${OPEN_ZH})?(${aliasesOf(page, false)})(頁|页|頁面|页面)?`,
               `((${OPEN_EN}) )?(the )?(${aliasesOf(page, true)})( page| details)?`),
-  openMixed: new RegExp(`^(?:${OPEN_ZH_SPACED}) ?(?:${aliasesOf(page, true)})$`),
+  openMixed: new RegExp(`^(?:${OPEN_ZH_SPACED}) ?(?:${aliasesOf(page, true)})(?: ?頁 ?面?| ?页 ?面?)?$`),
 })));
 const PAGE_FORMS = new WeakMap<readonly CardData[], ReturnType<typeof pageFormsFor>>();
 const pageForms = (cards: readonly CardData[]) => {

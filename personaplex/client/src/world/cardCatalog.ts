@@ -22,7 +22,7 @@ export type DashKind = string;
 /* The HYPERSCANNING cells (dashboard/hyperscan/cells.ts), in the same order. "eeg", "gaze" and 融合
    alone are the card, so the pages that show them have longer names. */
 const step = (n: number, en: string, zh: string, ...names: string[]): string[] =>
-  [`step ${n}`, `step ${en}`, `第${n}步`, `第${zh}步`, `步驟${zh}`, `步骤${zh}`, ...names];
+  [`step ${n}`, `step ${en}`, `第${n}步`, `第${zh}步`, `步驟${n}`, `步骤${n}`, `步驟${zh}`, `步骤${zh}`, ...names];
 const panel = (n: number, en: string, zh: string, ...names: string[]): string[] =>
   [`panel ${n}`, `panel ${en}`, `面板${n}`, `面板${zh}`, ...names];
 const HYPERSCAN_PAGES: CardPage[] = [

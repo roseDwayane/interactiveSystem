@@ -1,4 +1,5 @@
 /* Pinch signals → rotate / zoom / select events (port of Head_Hand_Tracking/gestures.js). */
+import type { Intent } from "../nexus/types";
 import type { TrackerState } from "./tracker";
 
 const TAP_MAX_MS = 280;
@@ -68,3 +69,19 @@ export function createGestures(h: GestureHandlers = {}) {
   }
   return g;
 }
+
+/* What a pinch tap means in Assistant, from the element under the place the pinch started: on the
+   ✕ or the backdrop of a dashboard's page it closes the page, as a click there does; on a cell that
+   has a page (data-cell) it opens that page; anywhere else it pauses or resumes. */
+/** Only what the lookup needs, so that a test can pass a stand-in for an element. */
+export type Found = { closest(selector: string): { dataset?: { cell?: string } } | null } | null;
+
+export function tapInAssistant(at: Found): Intent {
+  if (at?.closest("[data-close]")) return { kind: "back" };
+  const page = at?.closest("[data-cell]")?.dataset?.cell;
+  return page ? { kind: "open", page } : { kind: "pause" };
+}
+
+/** The screen point of a tracker position (−1…1, y up). */
+export const onScreen = (x: number, y: number, width: number, height: number) =>
+  ({ x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height });

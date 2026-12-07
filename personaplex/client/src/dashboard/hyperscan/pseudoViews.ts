@@ -87,7 +87,7 @@ function measures(s: PseudoSections["measures"]): string {
 }
 
 const REDUCTIONS: Record<string, string> = {
-  offdiag: "MEAN OF ALL PAIRS OF CHANNELS",
+  offdiag: "MEAN OVER PAIRS OF DIFFERENT CHANNELS",
   diag: "SAME CHANNEL IN BOTH PLAYERS",
   maxoff: "STRONGEST PAIR OF CHANNELS",
 };
@@ -98,7 +98,7 @@ function rawSynchrony(s: PseudoSections["ibsPseudo"]): string {
   const sd = (x: { mean: number; std: number }) => `${x.mean.toFixed(4)} ± ${x.std.toFixed(4)}`;
   return block("RAW SYNCHRONY · REAL PAIRS AGAINST PSEUDO PAIRS · BEFORE ANY MODEL",
     `<p>The first window of each of ${count(s.nReal)} validation trials, with the real partner and with a pseudo partner. Each matrix is reduced to the mean `
-    + `of all pairs of channels. One-sided bootstrap test (real above pseudo), corrected for the ${s.rows.length} tests (Benjamini–Hochberg).</p>`
+    + `over every pair of two different channels. One-sided bootstrap test (real above pseudo), corrected for the ${s.rows.length} tests (Benjamini–Hochberg).</p>`
     + figures([
       { label: "SIGNIFICANT AFTER CORRECTION", text: `${significant} OF ${s.rows.length}` },
       { label: `LARGEST EFFECT · ${largest.band.toUpperCase()} ${plain(largest.measure)}`, text: `d ${signed(largest.d, 3)}` },
@@ -106,7 +106,7 @@ function rawSynchrony(s: PseudoSections["ibsPseudo"]): string {
     + table(["BAND", "MEASURE", "REAL", "PSEUDO", "COHEN d", "p", "p · FDR"], s.rows.map((r) => [
       r.band.toUpperCase(), plain(r.measure), sd(r.real), sd(r.pseudo), signed(r.d, 3), pValue(r.p), { text: pValue(r.pFdr), cls: r.significant ? "best" : "" },
     ]))
-    + "<p>The same test with each matrix reduced in other ways, on a subsample whose size the file does not give:</p>"
+    + "<p>The same test on a subsample of trials whose size the file does not give, with each matrix reduced in three ways (the first as above):</p>"
     + table(["MATRIX REDUCED TO", "SIGNIFICANT", "REAL ABOVE PSEUDO", "LARGEST COHEN d"], s.reductions.map((r) => [
       REDUCTIONS[r.name] ?? plain(r.name), `${r.significant} OF ${r.of}`, `${r.realAbove} OF ${r.of}`, signed(r.largestD, 3),
     ])),

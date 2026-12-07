@@ -6,10 +6,11 @@
      pinch + drag          Embodied: rotate the head · World: drag the carousel
      open hand swipe ←/→   World: previous / next card · Assistant: previous / next stage · Embodied: enter World
      pinch tap             Embodied: enter World · World: open the focused card ·
-                           Assistant: on a cell, open its page; elsewhere pause / resume
+                           Assistant: on a cell, open its page; on an open page's ✕ or backdrop,
+                           close it; elsewhere pause / resume (tapInAssistant)
      two-hand pinch, pull apart   drill in (open)        pull together   back out */
 import { createTracker, type Tracker, type TrackerState } from "./tracker";
-import { createGestures } from "./gestures";
+import { createGestures, onScreen, tapInAssistant } from "./gestures";
 import { headPose, sceneControls } from "../nexus/pose";
 import { nexusBus } from "../nexus/bus";
 import type { Intent } from "../nexus/types";
@@ -46,12 +47,12 @@ const gestures = createGestures({
     zoomScale = scale;
     if (nexusBus.get().mode === "embodied") sceneControls.embodied?.scale?.(scale);
   },
-  onSelect: () => {
+  onSelect: ({ x, y }) => {
     const mode = nexusBus.get().mode;
     if (mode !== "assistant") return emit({ kind: "open" });
-    // on a cell that has a page, the tap opens it; anywhere else the shell toggles pause/resume
-    const page = cellUnderCursor();
-    emit(page ? { kind: "open", page } : { kind: "pause" });
+    // where the pinch started, not the cursor: on release the cursor is already the first hand's fingertip
+    const at = onScreen(x, y, innerWidth, innerHeight);
+    emit(tapInAssistant(document.elementFromPoint(at.x, at.y)));
   },
   onModeChange: (m, prev) => {
     if (m === "idle" && prev === "zoom") {
@@ -79,22 +80,14 @@ function detectSwipe(state: TrackerState) {
   else emit({ kind: dx < 0 ? "next" : "prev" });
 }
 
-/** The page of the dashboard cell under the gesture cursor, if any (data-cell, which a dashboard
-    sets on each cell that opens a page). The cursor itself takes no pointer events. */
-function cellUnderCursor(): string | undefined {
-  const c = gestures.cursor;
-  if (!c) return undefined;
-  const at = document.elementFromPoint(((c.x + 1) / 2) * innerWidth, ((1 - c.y) / 2) * innerHeight);
-  return at?.closest<HTMLElement>("[data-cell]")?.dataset.cell;
-}
-
 function paintCursor() {
   const el = document.getElementById("gcursor");
   if (!el) return;
   const c = gestures.cursor;
   if (!c) { el.style.opacity = "0"; return; }
   el.style.opacity = "1";
-  el.style.transform = `translate(${((c.x + 1) / 2) * innerWidth}px, ${((1 - c.y) / 2) * innerHeight}px) translate(-50%, -50%)`;
+  const at = onScreen(c.x, c.y, innerWidth, innerHeight);
+  el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`;
   el.classList.toggle("pinch", c.pinching);
 }
 

@@ -241,7 +241,7 @@ describe("the pages of a dashboard", () => {
 
   test.each(pages)("「%s」 after a verb, and after 請 or please, opens the page %s", (alias, id) => {
     const forms = /^[a-z]/.test(alias)
-      ? [`open ${alias}`, `show the ${alias}`, `open the ${alias} page`, `please open ${alias}`, `打開 ${alias}`, `打 開 ${alias}`]
+      ? [`open ${alias}`, `show the ${alias}`, `open the ${alias} page`, `please open ${alias}`, `打開 ${alias}`, `打 開 ${alias}`, `打開 ${alias} 頁面`]
       : [`打開${alias}`, `顯示${alias}`, `看一下${alias}`, `請打開${alias}`, `幫 我 打 開 ${alias.split("").join(" ")}`, `打開${alias}頁面`];
     for (const sentence of forms) expect(matchIntent(sentence, "speech"), sentence).toEqual(page(id));
   });
