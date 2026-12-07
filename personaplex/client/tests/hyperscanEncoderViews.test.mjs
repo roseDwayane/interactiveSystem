@@ -15,7 +15,7 @@ const blocks = (html) => html.replace(/^<p class="d-about">[^<]*<\/p>/, "").spli
 const sources = (html) => [...html.matchAll(/<footer class="d-src" data-kind="(\w+)"><b>([^<]*)<\/b>/g)].map(([, kind, label]) => `${kind}: ${label}`);
 const titles = (html) => [...html.matchAll(/<title>([^<]*)<\/title>/g)].map(([, title]) => title);
 const GAZE = "real: REAL · GAZE_EARLYFUSION/CONCAT · N 12 · 2 PAIRS";
-const EEG = "real: REAL · DUALEEG/OLD_EEG · N 30 · SAMPLE-LEVEL SPLIT";
+const EEG = "real: REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT";
 
 test("the two pages are the ones the dashboard shows", () => {
   expect(Object.keys(ENCODER_VIEWS)).toEqual(["gaze", "eeg"]);
@@ -62,8 +62,9 @@ describe("II · EEG ENCODER", () => {
   const html = page("eeg"), [own, ibs, byBand, gradcam, entropy] = blocks(html);
 
   test("the encoder on its own", () => {
-    expect(own).toBe("THE EEG ENCODER ON ITS OWN 63.3 % ACCURACY 61.0 % PRECISION 62.0 % RECALL 63.0 % F1 "
-      + "TRUE ↓ · PREDICTED → SINGLE COMPETITION COOPERATION SINGLE 9 1 2 COMPETITION 1 5 3 COOPERATION 2 2 5");
+    // 20 right out of 31: another number of samples than the fusion run's 30
+    expect(own).toBe("THE EEG ENCODER ON ITS OWN This is the EEG encoder's own run, not the EEG ONLY figure of the fusion run. "
+      + "64.5 % ACCURACY 61.0 % PRECISION 62.0 % RECALL 63.0 % F1 TRUE ↓ · PREDICTED → SINGLE COMPETITION COOPERATION SINGLE 9 1 2 COMPETITION 1 5 3 COOPERATION 2 2 6");
   });
 
   test("the synchrony matrix that is picked first, with every value as the file has it", () => {
@@ -121,10 +122,25 @@ describe("II · EEG ENCODER", () => {
   test("Grad-CAM keeps its small numbers readable, and says that its count is only a limit", () => {
     expect(gradcam).toContain("BAND SINGLE COMPETITION COOPERATION DELTA 1.00e-4 1.10e-4 1.20e-4 THETA 2.00e-4 2.10e-4 2.20e-4");
     expect(gradcam).toContain("GAMMA 5.00e-4 5.10e-4 5.20e-4 [CHART] SINGLE COMPETITION COOPERATION");
+    expect(sources(html)[3]).toBe("real: REAL · DUALEEG/OLD_EEG · N ≤ 5 · SAMPLE-LEVEL SPLIT");
+  });
+
+  test("the axes of the Grad-CAM chart are readable whatever the size of the values", () => {
+    const ticks = (results) => {
+      const chart = page("eeg", results).split("GRAD-CAM · WHERE THE ENCODER LOOKS")[1].match(/<svg class="d-chart"[\s\S]*?<\/svg>/)[0];
+      // the x ticks lie under the axis, the y ticks left of it (x = 39)
+      const at = (pattern) => [...chart.matchAll(pattern)].map(([, text]) => text);
+      return { x: at(/<text x="[^"]*" y="206" text-anchor="[^"]*">([^<]*)<\/text>/g), y: at(/<text x="39" y="[^"]*" text-anchor="end">([^<]*)<\/text>/g) };
+    };
+    // the invented values are near 1e-4; the frequencies are whole numbers
+    expect(ticks(details)).toEqual({ x: ["0", "30"], y: ["2.00e-4", "8.40e-4"] });
+    const larger = structuredClone(details);
+    larger.sections.gradcam.byFrequency.values = [[0.12, 0.42, 0.3, 0.2], [0.13, 0.4, 0.3, 0.2], [0.14, 0.41, 0.3, 0.2]];
+    expect(ticks(larger)).toEqual({ x: ["0", "30"], y: ["0.1200", "0.4200"] });
   });
 
   test("the entropy of the recordings, by condition and by channel", () => {
-    expect(entropy).toBe("ENTROPY OF THE EEG RECORDINGS · BY CONDITION CONDITION RECORDINGS MEAN ± STD SINGLE 2 5.500 ± 0.250 COMPETITION 2 5.500 ± 0.250 COOPERATION 2 5.500 ± 0.250 "
+    expect(entropy).toBe("ENTROPY OF THE EEG RECORDINGS · BY CONDITION CONDITION RECORDINGS MEAN ± STD SINGLE 2 5.500 ± 0.250 COMPETITION 2 5.750 ± 0.300 COOPERATION 2 6.000 ± 0.350 "
       + "CHANNEL SINGLE COMPETITION COOPERATION FP1 5.2500 6.2500 7.2500 PZ 4.2500 5.2500 6.2500 CZ 3.2500 4.2500 5.2500");
   });
 

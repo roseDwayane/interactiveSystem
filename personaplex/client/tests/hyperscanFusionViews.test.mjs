@@ -27,26 +27,26 @@ describe("ACCURACY · GAZE, EEG AND FUSED", () => {
   const html = page("accuracy"), [accuracy, confusion, gain, oracle, fixed] = blocks(html);
 
   test("the three modalities and the fixed weight, on the same samples", () => {
-    expect(accuracy).toContain("FUSED · ADAPTIVE α 90.0 % GAZE ONLY 80.0 % EEG ONLY 70.0 % FIXED α 0.5 86.7 %");
-    expect(accuracy).toContain("ACCURACY PRECISION RECALL F1 FUSED · ADAPTIVE α 90.0 % 81.0 % 82.0 % 83.0 % GAZE ONLY 80.0 % 71.0 % 72.0 % 73.0 % EEG ONLY 70.0 % 61.0 % 62.0 % 63.0 % FIXED α 0.5 86.7 % 76.0 % 77.0 % 78.0 %");
-    expect(html).toContain('style="--p:80.0%;--c:var(--pink)"');     // the bar of GAZE ONLY is as long as its accuracy
+    expect(accuracy).toContain("FUSED · ADAPTIVE α 86.7 % GAZE ONLY 76.7 % EEG ONLY 66.7 % FIXED α 0.5 83.3 %");
+    expect(accuracy).toContain("ACCURACY PRECISION RECALL F1 FUSED · ADAPTIVE α 86.7 % 81.0 % 82.0 % 83.0 % GAZE ONLY 76.7 % 71.0 % 72.0 % 73.0 % EEG ONLY 66.7 % 61.0 % 62.0 % 63.0 % FIXED α 0.5 83.3 % 76.0 % 77.0 % 78.0 %");
+    expect(html).toContain('style="--p:76.7%;--c:var(--pink)"');     // the bar of GAZE ONLY is as long as its accuracy
   });
 
   test("the confusion matrix of the fused prediction", () => {
-    expect(confusion).toBe("CONFUSION · FUSED TRUE ↓ · PREDICTED → SINGLE COMPETITION COOPERATION SINGLE 11 1 0 COMPETITION 0 8 1 COOPERATION 1 0 8");
+    expect(confusion).toBe("CONFUSION · FUSED TRUE ↓ · PREDICTED → SINGLE COMPETITION COOPERATION SINGLE 10 2 0 COMPETITION 0 8 1 COOPERATION 1 0 8");
   });
 
   test("the gain over the best single modality, in points", () => {
-    expect(gain).toContain("METRIC FUSED BEST SINGLE GAIN ACCURACY 90.0 % 80.0 % +10.00 pp F1 83.0 % 73.0 % +10.00 pp");
+    expect(gain).toContain("METRIC FUSED BEST SINGLE GAIN ACCURACY 86.7 % 76.7 % +10.00 pp F1 83.0 % 73.0 % +10.00 pp");
   });
 
   test("what a perfect choice between the two would reach, and how the samples divide", () => {
-    expect(oracle).toContain("90.0 % ORACLE ACCURACY 90.0 % FUSED BOTH RIGHT 18 ONLY GAZE RIGHT 6 ONLY EEG RIGHT 3 NEITHER RIGHT 3");
+    expect(oracle).toContain("90.0 % ORACLE ACCURACY 86.7 % FUSED BOTH RIGHT 16 ONLY GAZE RIGHT 7 ONLY EEG RIGHT 4 NEITHER RIGHT 3");
   });
 
   test("the adaptive weight against a fixed one, with its test", () => {
-    expect(fixed).toBe("ADAPTIVE α AGAINST A FIXED α OF 0.5 90.0 % ADAPTIVE 86.7 % FIXED +3.33 pp DIFFERENCE p = 0.250 McNEMAR "
-      + "Only the adaptive weight was right on 2 samples, only the fixed weight on 1. 95 % interval of the difference: −1.50 to +8.50 pp.");
+    expect(fixed).toBe("ADAPTIVE α AGAINST A FIXED α OF 0.5 86.7 % ADAPTIVE 83.3 % FIXED +3.33 pp DIFFERENCE p = 0.250 McNEMAR "
+      + "Only the adaptive weight was right on 3 samples, only the fixed weight on 2. 95 % interval of the difference: −1.50 to +8.50 pp.");
   });
 
   test("a very small p is written with its exponent", () => {
@@ -87,11 +87,11 @@ describe("STEP 2 · ENTROPY", () => {
   const html = page("entropy"), [histogram, byState] = blocks(html);
 
   test("how many samples fall in each range of H, for each encoder", () => {
-    // invented: gaze is sure on 24 samples (H 0.02 to 0.049) and unsure on 6 (H 0.6); EEG is sure on 21
-    // (H 0.03 + 0.002 for each sample number: 7 of them below 0.05) and unsure on 9 (H 0.7)
+    // invented: gaze is unsure (H 0.6) on the 7 samples it gets wrong and sure on the other 23; EEG is unsure
+    // (H 0.7) on its 10 wrong ones and sure on 20, with H 0.03 + 0.002 for each sample number: 6 of them below 0.05
     const titles = [...html.matchAll(/<title>([^<]*)<\/title>/g)].map(([, title]) => title);
     expect(titles.filter((title) => !title.endsWith(" · 0"))).toEqual([
-      "GAZE · 0.01–0.05 · 24", "GAZE · 0.60–0.80 · 6", "EEG · 0.01–0.05 · 7", "EEG · 0.05–0.10 · 14", "EEG · 0.60–0.80 · 9",
+      "GAZE · 0.01–0.05 · 23", "GAZE · 0.60–0.80 · 7", "EEG · 0.01–0.05 · 6", "EEG · 0.05–0.10 · 14", "EEG · 0.60–0.80 · 10",
     ]);
     expect(titles.length).toBe(16);
     expect(histogram).toContain("1.0986 H MAX · ln 3");
@@ -126,14 +126,14 @@ describe("STEP 4 · RULES", () => {
   const html = page("rules"), [coverage, byState] = blocks(html);
 
   test("how often each rule is active, and where it is the strongest", () => {
-    expect(coverage).toContain("R1 · GAZE ✓ · EEG ✗ 20.0 % · 6 R2 · GAZE ✗ · EEG ✓ 10.0 % · 3 R3 · BOTH ✓ 60.0 % · 18 R4 · BOTH ✗ 0.0 % · 0");
-    expect(coverage).toContain("RULE ACTIVE SAMPLES MEAN FIRING MAX FIRING STRONGEST IN R1 · GAZE ✓ · EEG ✗ 6 0.2008 0.6860 6 R2 · GAZE ✗ · EEG ✓ 3 0.0960 0.5748 3 "
-      + "R3 · BOTH ✓ 18 0.6516 0.9477 18 R4 · BOTH ✗ 0 0.0516 0.4200 3");
-    expect(html).toContain('style="--p:60.0%"');
+    expect(coverage).toContain("R1 · GAZE RELIABLE · EEG UNRELIABLE 23.3 % · 7 R2 · GAZE UNRELIABLE · EEG RELIABLE 13.3 % · 4 R3 · BOTH RELIABLE 53.3 % · 16 R4 · BOTH UNRELIABLE 0.0 % · 0");
+    expect(coverage).toContain("RULE ACTIVE SAMPLES MEAN FIRING MAX FIRING STRONGEST IN R1 · GAZE RELIABLE · EEG UNRELIABLE 7 0.2210 0.6860 7 R2 · GAZE UNRELIABLE · EEG RELIABLE 4 0.1135 0.5748 4 "
+      + "R3 · BOTH RELIABLE 16 0.6123 0.9477 16 R4 · BOTH UNRELIABLE 0 0.0532 0.4200 3");
+    expect(html).toContain('style="--p:53.3%"');
   });
 
   test("the mean firing of each rule in each state", () => {
-    expect(byState).toBe("MEAN FIRING · BY STATE STATE R1 R2 R3 R4 SINGLE 0.2192 0.0793 0.6594 0.0421 COMPETITION 0.2168 0.1038 0.6215 0.0579 COOPERATION 0.1602 0.1104 0.6714 0.0581");
+    expect(byState).toBe("MEAN FIRING · BY STATE STATE R1 R2 R3 R4 SINGLE 0.2699 0.1231 0.5611 0.0459 COMPETITION 0.2168 0.1038 0.6215 0.0579 COOPERATION 0.1602 0.1104 0.6714 0.0581");
     expect(sources(html)).toEqual([FUSION, FUSION]);
   });
 });
@@ -144,15 +144,15 @@ describe("STEP 5 · DEFUZZIFY", () => {
   test("one dot for each sample, amber where the fused model was wrong", () => {
     const dots = html.match(/<g class="dots">([\s\S]*?)<\/g>/)[1];
     expect(dots.match(/<circle/g).length).toBe(30);
-    expect(dots.match(/fill:var\(--amber\)/g).length).toBe(3);
-    expect(dots.match(/fill:var\(--violet\)/g).length).toBe(27);
+    expect(dots.match(/fill:var\(--amber\)/g).length).toBe(4);
+    expect(dots.match(/fill:var\(--violet\)/g).length).toBe(26);
     expect(scatter).toContain("+0.750 PEARSON r +0.650 SPEARMAN ρ");
     expect(html).toContain("ΔH · EEG − GAZE");
   });
 
   test("what each rule votes for", () => {
-    expect(votes).toBe("WHAT EACH RULE VOTES FOR RULE β α IF IT FIRED ALONE R1 · GAZE ✓ · EEG ✗ +1.5000 0.8000 R2 · GAZE ✗ · EEG ✓ −1.5000 0.2000 "
-      + "R3 · BOTH ✓ +0.2500 0.5600 R4 · BOTH ✗ +0.0000 0.5000");
+    expect(votes).toBe("WHAT EACH RULE VOTES FOR RULE β α IF IT FIRED ALONE R1 · GAZE RELIABLE · EEG UNRELIABLE +1.5000 0.8000 R2 · GAZE UNRELIABLE · EEG RELIABLE −1.5000 0.2000 "
+      + "R3 · BOTH RELIABLE +0.2500 0.5600 R4 · BOTH UNRELIABLE +0.0000 0.5000");
   });
 
   test("α over all samples and in each state", () => {
@@ -166,9 +166,9 @@ describe("STEP 6 · VERDICT", () => {
   const html = page("verdict"), [did, wrong, first] = blocks(html);
 
   test("what the fusion did with each sample, in plain words", () => {
-    expect(did).toBe("WHAT THE FUSION DID WITH EACH SAMPLE BOTH RIGHT → FUSED RIGHT 18 · 60.0 % ONLY GAZE RIGHT → FUSED RIGHT 6 · 20.0 % "
-      + "BOTH WRONG → FUSED WRONG 3 · 10.0 % ONLY EEG RIGHT → FUSED RIGHT 3 · 10.0 %");
-    expect(html.match(/--c:var\(--amber\)/g).length).toBe(1 + 2);   // BOTH WRONG, and the two kinds of failure
+    expect(did).toBe("WHAT THE FUSION DID WITH EACH SAMPLE BOTH RIGHT → FUSED RIGHT 16 · 53.3 % ONLY GAZE RIGHT → FUSED RIGHT 6 · 20.0 % "
+      + "ONLY EEG RIGHT → FUSED RIGHT 4 · 13.3 % BOTH WRONG → FUSED WRONG 3 · 10.0 % ONLY GAZE RIGHT → FUSED WRONG 1 · 3.3 %");
+    expect(html.match(/--c:var\(--amber\)/g).length).toBe(2 + 2);   // the two kinds that end wrong, and the two kinds of failure
   });
 
   test("the kinds the invented results do not have are named too", () => {
@@ -179,9 +179,11 @@ describe("STEP 6 · VERDICT", () => {
   });
 
   test("the samples it got wrong, and the first of them", () => {
-    expect(wrong).toBe("THE SAMPLES IT GOT WRONG 3 WRONG 10.0 % OF ALL SAMPLES HIGH CONFIDENCE WRONG 2 BALANCED WRONG 1");
-    expect(first).toBe("THE FIRST 3 OF THEM SAMPLE TRUTH FUSED SAID α H GAZE H EEG CONFIDENCE KIND 3 SINGLE COMPETITION 0.540 0.6000 0.7000 80.0 % HIGH CONFIDENCE WRONG "
-      + "13 COMPETITION COOPERATION 0.540 0.6000 0.7000 80.0 % BALANCED WRONG 23 COOPERATION SINGLE 0.540 0.6000 0.7000 80.0 % HIGH CONFIDENCE WRONG");
+    expect(wrong).toBe("THE SAMPLES IT GOT WRONG 4 WRONG 13.3 % OF ALL SAMPLES BALANCED WRONG 2 HIGH CONFIDENCE WRONG 2");
+    // sample 8: only gaze was right (H 0.028), EEG was unsure (H 0.7), so α leaned to gaze: 0.5 + 0.672 × 0.4
+    expect(first).toBe("THE FIRST 4 OF THEM SAMPLE TRUTH FUSED SAID α H GAZE H EEG CONFIDENCE KIND 3 SINGLE COMPETITION 0.540 0.6000 0.7000 80.0 % HIGH CONFIDENCE WRONG "
+      + "8 SINGLE COMPETITION 0.769 0.0280 0.7000 80.0 % BALANCED WRONG 13 COMPETITION COOPERATION 0.540 0.6000 0.7000 80.0 % HIGH CONFIDENCE WRONG "
+      + "23 COOPERATION SINGLE 0.540 0.6000 0.7000 80.0 % BALANCED WRONG");
     expect(sources(html)).toEqual([FUSION, FUSION, FUSION]);
   });
 });
@@ -191,12 +193,12 @@ describe("III · FUZZY FUSION", () => {
 
   test("the gate at a glance, each part with the source of its own section", () => {
     expect(membership).toBe("MEMBERSHIP [CHART] GAZE · RELIABLE GAZE · UNRELIABLE EEG · RELIABLE EEG · UNRELIABLE");
-    expect(rules).toBe("RULES · ACTIVE SAMPLES R1 · GAZE ✓ · EEG ✗ 20.0 % · 6 R2 · GAZE ✗ · EEG ✓ 10.0 % · 3 R3 · BOTH ✓ 60.0 % · 18 R4 · BOTH ✗ 0.0 % · 0");
-    expect(alpha).toContain("α 0.550 MEAN α 0.050 STD 0.28 – 0.77 RANGE RULE β α IF IT FIRED ALONE R1 · GAZE ✓ · EEG ✗ +1.5000 0.8000");
+    expect(rules).toBe("RULES · ACTIVE SAMPLES R1 · GAZE RELIABLE · EEG UNRELIABLE 23.3 % · 7 R2 · GAZE UNRELIABLE · EEG RELIABLE 13.3 % · 4 R3 · BOTH RELIABLE 53.3 % · 16 R4 · BOTH UNRELIABLE 0.0 % · 0");
+    expect(alpha).toContain("α 0.550 MEAN α 0.050 STD 0.28 – 0.77 RANGE RULE β α IF IT FIRED ALONE R1 · GAZE RELIABLE · EEG UNRELIABLE +1.5000 0.8000");
   });
 
   test("the disturbances are on a subset, which the block and its source both say", () => {
-    expect(disturbed).toBe("WHEN ONE INPUT IS DISTURBED Measured on a subset of 8 samples, so these accuracies are not to be set beside those over all samples. "
+    expect(disturbed).toBe("WHEN ONE INPUT IS DISTURBED Measured on a subset of 8 samples, so these accuracies and mean α are not to be set beside those over all samples. "
       + "DISTURBANCE ACCURACY BEFORE AFTER CHANGE MEAN α BEFORE AFTER CHANGE EEG NOISE σ 0.1 87.50 % 87.50 % +0.00 pp 0.5500 0.5600 +0.0100 "
       + "EEG NOISE σ 0.5 87.50 % 75.00 % −12.50 pp 0.5500 0.6000 +0.0500 GAZE BLUR 0.5 87.50 % 62.50 % −25.00 pp 0.5500 0.4500 −0.1000");
     expect(sources(html)).toEqual([FUSION, FUSION, FUSION, "real: REAL · MULTIMODAL_FUZZY_FUSION/FULL · N 8 · SAMPLE-LEVEL SPLIT"]);

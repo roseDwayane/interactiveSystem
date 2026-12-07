@@ -62,7 +62,7 @@ describe("what is packed", () => {
 
   test("each section counts its own samples", () => {
     const n = Object.fromEntries(Object.entries(details.sections).map(([name, { source }]) => [name, source.n]));
-    expect(n).toMatchObject({ fusion: 30, verdict: 30, perturbation: 8, gaze: 12, gazeEntropy: 90, eeg: 30, gradcam: 5, eegEntropy: 6 });
+    expect(n).toMatchObject({ fusion: 30, verdict: 30, perturbation: 8, gaze: 12, gazeEntropy: 90, eeg: 31, gradcam: 5, eegEntropy: 6 });
     expect(details.sections.gaze.source.pairs).toBe(2);
     expect(details.sections.gradcam.source.atMost).toBe(true);
     expect(details.sections.fusion.source.atMost).toBeUndefined();
@@ -87,7 +87,7 @@ describe("what is packed", () => {
     expect(correlation).toEqual({ pearson: 0.75, spearman: 0.65 });     // the files hold −0.75 and −0.65
     expect(scatter.deltaH.slice(0, 2)).toEqual([0.68, 0.011]);           // sample 0: H EEG 0.7, H gaze 0.02; sample 1: 0.032, 0.021
     expect(scatter.deltaH.length).toBe(30);
-    expect(scatter.correct).toBe("111011111111101111111110111111");
+    expect(scatter.correct).toBe("111011110111101111111110111111");   // samples 3, 8, 13 and 23
   });
 
   test("a synchrony matrix keeps every value to six decimals, whether it takes two bytes, four or one number", () => {
@@ -107,11 +107,15 @@ describe("what is packed", () => {
   });
 
   test("counts are taken from the rows", () => {
-    expect(details.sections.fusion.confusion).toEqual([[11, 1, 0], [0, 8, 1], [1, 0, 8]]);
+    expect(details.sections.fusion.confusion).toEqual([[10, 2, 0], [0, 8, 1], [1, 0, 8]]);
     expect(details.sections.verdict.corrections).toEqual([
-      { type: "all_correct", count: 18 }, { type: "fusion_used_img", count: 6 }, { type: "all_wrong", count: 3 }, { type: "fusion_used_eeg", count: 3 },
+      { type: "all_correct", count: 16 }, { type: "fusion_used_img", count: 6 }, { type: "fusion_used_eeg", count: 4 }, { type: "all_wrong", count: 3 },
+      { type: "fusion_broke_img_correct", count: 1 },
     ]);
-    expect(details.sections.verdict.failures.total).toBe(3);
+    expect(details.sections.verdict.failures.total).toBe(4);
+    // every group of the oracle has a count of its own, and the oracle is above the fused accuracy
+    expect(details.sections.fusion.oracle).toMatchObject({ both: 16, imgOnly: 7, eegOnly: 4, neither: 3, accuracy: 0.9 });
+    expect(details.sections.fusion.modalities[0].accuracy).toBeCloseTo(26 / 30, 12);
     expect(details.sections.rules.dominant.reduce((a, b) => a + b, 0)).toBe(30);
     expect(details.sections.gaze.pairs.map((p) => p.pair)).toEqual([91, 92]);
   });
@@ -130,12 +134,22 @@ describe("what stops the packing", () => {
     ["a file with a header only", { [`${FUSION}/05_perturbation/perturbation_summary.csv`]: (text) => `${text.split("\n")[0]}\n` }, /perturbation_summary\.csv: there are no rows/],
     ["a file that lost a row", { [`${FUSION}/04_rule_analysis/firing_strengths.csv`]: (text) => `${text.trim().split("\n").slice(0, -1).join("\n")}\n` },
       /firing_strengths\.csv: 29 rows, but there are 30 predictions/],
-    ["an accuracy that the predictions do not give", { [`${FUSION}/01_core_metrics/overall_metrics.csv`]: (text) => text.replace("Accuracy,0.9", "Accuracy,0.95") },
-      /overall_metrics\.csv: Accuracy is 0\.95, but the confusion matrix gives 0\.9/],
+    ["an accuracy that the predictions do not give", { [`${FUSION}/01_core_metrics/overall_metrics.csv`]: (text) => text.replace(/^Accuracy,.*$/m, "Accuracy,0.95") },
+      /overall_metrics\.csv: Accuracy is 0\.95, but the confusion matrix gives 0\.8666/],
     ["a label that disagrees with its prediction", { [`${FUSION}/01_core_metrics/predictions.csv`]: (text) => text.replace("\n0,Single,Single,1,", "\n0,Single,Single,0,") },
       /predictions\.csv: column "Correct", line 2 disagrees with the two labels/],
-    ["a comparison from another run", { "results/pseudo_dyad/adaptive_vs_fixed_mcnemar.json": (text) => text.replace('"acc_adaptive": 0.9', '"acc_adaptive": 0.91') },
-      /adaptive_vs_fixed_mcnemar\.json: acc_adaptive is 0\.91, but .*modality_accuracy\.csv says 0\.9 for Fused/],
+    ["a comparison from another run", { "results/pseudo_dyad/adaptive_vs_fixed_mcnemar.json": (text) => text.replace(/"acc_adaptive": [\d.]+/, '"acc_adaptive": 0.91') },
+      /adaptive_vs_fixed_mcnemar\.json: acc_adaptive is 0\.91, but .*modality_accuracy\.csv says 0\.8666\d* for Fused/],
+    ["b and c the wrong way round", { "results/pseudo_dyad/adaptive_vs_fixed_mcnemar.json": (text) => text.replace('"mcnemar_b": 3', '"mcnemar_b": 2').replace('"mcnemar_c": 2', '"mcnemar_c": 3') },
+      /adaptive_vs_fixed_mcnemar\.json: \(mcnemar_b − mcnemar_c\) \/ n is not delta_pp/],
+    ["a gain that is not fused minus the best single", { [`${FUSION}/06_modality_comparison/fusion_gain.csv`]: (text) => text.replace(/^(F1,(?:[^,]*,){4})[^,]*/m, "$10.5") },
+      /fusion_gain\.csv: column "Gain", line 3 is not Fused minus Best_Single/],
+    ["a coverage that is not a percentage of the samples", { [`${FUSION}/04_rule_analysis/rule_coverage.csv`]: (text) => text.replace(/^(0,[^,]*,30,7,)[^,]*/m, "$10.233") },
+      /rule_coverage\.csv: Coverage_Pct of "R1: Img_Reliable & EEG_Unreliable" is not Active_Samples \/ Total_Samples in percent/],
+    ["a pair accuracy in percent", { "raw_result/early_(concat)/pair_stats.csv": (text) => text.replace(/^(91,6,7,)[^,\n]*/m, "$185.7") },
+      /pair_stats\.csv: column "accuracy", line \d is not correct_count \/ total_count/],
+    ["t-SNE codes that name other states", { "raw_result/early_(concat)/tsne_coords.csv": (text) => text.replace(/,0,Single,/, ",1,Single,") },
+      /tsne_coords\.csv: line 2: label 1 is not "Single"; the colours would name the wrong state/],
     ["a comparison on other samples", { "results/pseudo_dyad/adaptive_vs_fixed_mcnemar.json": (text) => text.replace('"n": 30', '"n": 31') },
       /adaptive_vs_fixed_mcnemar\.json: n is 31, but there are 30 predictions/],
     ["JSON that is cut short", { "results/pseudo_dyad/adaptive_vs_fixed_mcnemar.json": (text) => text.slice(0, 40) }, /adaptive_vs_fixed_mcnemar\.json: not valid JSON/],
@@ -148,7 +162,7 @@ describe("what stops the packing", () => {
     ["an analysis script that no longer limits Grad-CAM", { "python_scripts/analyze_eeg.py": "def run_gradcam_analysis(model):\n    pass\n" },
       /analyze_eeg\.py: run_gradcam_analysis no longer passes max_samples/],
     ["failures that are not the wrong samples", { [`${FUSION}/06_modality_comparison/failure_cases.csv`]: (text) => `${text.trim().split("\n").slice(0, -1).join("\n")}\n` },
-      /failure_cases\.csv: 2 rows, but .*correction_samples\.csv has 3 samples that the fusion got wrong/],
+      /failure_cases\.csv: 3 rows, but .*correction_samples\.csv has 4 samples that the fusion got wrong/],
   ];
 
   test.each(cases)("%s", (_name, changes, message) => {

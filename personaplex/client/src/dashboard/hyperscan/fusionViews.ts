@@ -3,7 +3,7 @@
    trace, that part is a block of its own with its own source. */
 import type { CellId } from "./cells";
 import { bars, confusion, count, figures, fixed, grouped, lines, pct, scatter, signed, table } from "./charts";
-import { block, realSource, synthSource, withResults, type View } from "./detailViews";
+import { RULE_NAMES, block, realSource, synthSource, withResults, type View } from "./detailViews";
 import type { Details } from "./details";
 
 const GAZE = "var(--pink)", EEG = "var(--cyan)", FUSED = "var(--violet)", RIGHT = "var(--green)", WRONG = "var(--amber)";
@@ -13,7 +13,7 @@ const MODALITY: Record<string, { label: string; color: string }> = {
   EEG_Only: { label: "EEG ONLY", color: EEG },
   "Fixed_Alpha_0.5": { label: "FIXED α 0.5", color: "var(--dim)" },
 };
-const RULE_SHORT = ["R1 · GAZE ✓ · EEG ✗", "R2 · GAZE ✗ · EEG ✓", "R3 · BOTH ✓", "R4 · BOTH ✗"];
+const RULE_SHORT = RULE_NAMES;
 const CORRECTION: Record<string, string> = {
   all_correct: "BOTH RIGHT → FUSED RIGHT",
   fusion_used_img: "ONLY GAZE RIGHT → FUSED RIGHT",
@@ -105,7 +105,7 @@ const ruleBars = (s: Details["sections"]["rules"]) => bars(s.rules.map((r, i) =>
 
 const rulesPage: View = (ctx) => withResults(ctx, "rules", (s, all) => {
   const src = realSource(s.source);
-  return block("HOW OFTEN EACH RULE IS ACTIVE · FIRING ABOVE 0.5", ruleBars(s)
+  return block("HOW OFTEN EACH RULE IS ACTIVE", ruleBars(s)
       + table(["RULE", "ACTIVE SAMPLES", "MEAN FIRING", "MAX FIRING", "STRONGEST IN"],
         s.rules.map((r, i) => [RULE_SHORT[i], count(r.active), fixed(r.mean, 4), fixed(r.max, 4), count(s.dominant[i])])), src, "two")
     + block("MEAN FIRING · BY STATE", table(["STATE", "R1", "R2", "R3", "R4"],
@@ -151,7 +151,7 @@ const fusionPage: View = (ctx) => {
       + block("α", alphaFigures(alpha) + consequents(alpha), realSource(alpha.source));
   });
   const disturbed = withResults(ctx, "perturbation", (s) => block("WHEN ONE INPUT IS DISTURBED",
-    `<p>Measured on a subset of ${count(s.n)} samples, so these accuracies are not to be set beside those over all samples.</p>`
+    `<p>Measured on a subset of ${count(s.n)} samples, so these accuracies and mean α are not to be set beside those over all samples.</p>`
     + table(["DISTURBANCE", "ACCURACY BEFORE", "AFTER", "CHANGE", "MEAN α BEFORE", "AFTER", "CHANGE"], s.conditions.map((c) => [
       conditionName(c.name), pct(c.accuracyBefore, 2), pct(c.accuracyAfter, 2), points((c.accuracyAfter - c.accuracyBefore) * 100),
       fixed(c.alphaBefore, 4), fixed(c.alphaAfter, 4), signed(c.deltaAlpha, 4),

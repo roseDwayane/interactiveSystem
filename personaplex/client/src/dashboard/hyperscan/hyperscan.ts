@@ -230,7 +230,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       const top = p.indexOf(Math.max(...p));
       p.forEach((v, i) => { probs[k].bars[i].style.setProperty("--p", `${v * 100}%`); probs[k].vals[i].textContent = f2(v); probs[k].labels[i].classList.toggle("on", i === top); });
     };
-    $("rules").innerHTML = RULES.map((r, i) => `<span class="n">${r[0]}</span><span>${r[1]}</span><i></i><b>0.00</b><span class="beta">β ${f2(P.consequents[i])}</span>`).join("");
+    $("rules").innerHTML = RULES.map((r, i) => `<span class="n">${r[0]}</span><span>${r[1]}</span><i></i><b>0.00</b><span class="beta">→α ${f2(P.consequents[i])}</span>`).join("");
     const ruleBars = [...$("rules").querySelectorAll("i")] as HTMLElement[], ruleVals = [...$("rules").querySelectorAll("b")];
     $("ibs").innerHTML = CHANNELS.map((c) => `<div><i></i>${c}</div>`).join("");
     const ibsCells = [...$("ibs").children] as HTMLElement[];

@@ -390,6 +390,10 @@ test("a page stays open under the help window and while a command is typed", asy
   await page.keyboard.press("h");
   await settle(page);
   await expectOpen(page, "verdict", "STEP 6 · VERDICT");
+  // the help says how the pages work
+  const row = page.locator("tr", { has: page.locator("th", { hasText: "HYPERSCANNING 詳細頁" }) });
+  await expect(row).toBeVisible();
+  await expect(row.locator("td")).toContainText("Esc 或「返回」先關閉詳細頁，再按一次才回 World");
   await page.keyboard.press("h");
   // Escape in the command box only leaves the box
   const box = page.locator("#ncmd-input");
@@ -545,12 +549,12 @@ for (const [name, answer, message] of [
 /** A block of each page and a value in it that only the invented results have. */
 const FUSION_PAGES: [id: string, block: string, value: string, charts: number][] = [
   ["phases", "HOW WELL THE FUSED MODEL NAMES EACH STATE", "70.0 % 75.0 % 72.0 % 12", 0],
-  ["accuracy", "ACCURACY ON THE SAME SAMPLES", "FIXED α 0.5 86.7 % 76.0 % 77.0 % 78.0 %", 0],
+  ["accuracy", "ACCURACY ON THE SAME SAMPLES", "FIXED α 0.5 83.3 % 76.0 % 77.0 % 78.0 %", 0],
   ["calibrate", "LEARNED TEMPERATURES", "1.2500 τ GAZE 0.7500 τ EEG", 0],
   ["entropy", "MEAN ± STD OF H · BY STATE", "SINGLE 12 0.110 ± 0.210 0.120 ± 0.220", 1],
   ["fuzzify", "CENTRE AND WIDTH", "EEG 0.0000 0.3300 0.9000 0.3200", 1],
-  ["rules", "MEAN FIRING · BY STATE", "SINGLE 0.2192 0.0793 0.6594 0.0421", 0],
-  ["defuzzify", "WHAT EACH RULE VOTES FOR", "R3 · BOTH ✓ +0.2500 0.5600", 2],
+  ["rules", "MEAN FIRING · BY STATE", "SINGLE 0.2699 0.1231 0.5611 0.0459", 0],
+  ["defuzzify", "WHAT EACH RULE VOTES FOR", "R3 · BOTH RELIABLE +0.2500 0.5600", 2],
   ["verdict", "WHAT THE FUSION DID WITH EACH SAMPLE", "ONLY GAZE RIGHT → FUSED RIGHT 6 · 20.0 %", 0],
   ["fusion", "WHEN ONE INPUT IS DISTURBED", "EEG NOISE σ 0.5 87.50 % 75.00 % −12.50 pp", 1],
 ];
@@ -611,7 +615,7 @@ test("GAZE ENCODER says that it is another evaluation, and shows it with its own
   const { errors } = await openHyperscan(page, context);
   await cell(page, "gaze").click();
   await expectOpen(page, "gaze", "I · GAZE ENCODER");
-  const models = oneLine(await blockText(page, "NINE WAYS TO JOIN THE TWO GAZE MAPS"));
+  const models = oneLine(await blockText(page, "9 WAYS TO JOIN THE TWO GAZE MAPS"));
   expect(models).toContain("Evaluated on 12 samples from 2 pairs.");
   expect(models).toContain("This is not the GAZE ONLY figure of the fusion run, which was measured on other samples.");
   expect(models).toContain("EARLY (CONCAT) 75.0 % 72.0 % 73.0 % 72.5 %");
@@ -656,7 +660,7 @@ test("EEG ENCODER draws the synchrony matrix that is picked, with the mouse or t
   await expect(page.locator('#dash .d-picks button[aria-pressed="true"]')).toHaveText(["COOPERATION", "GAMMA", "COHERENCE"]);
 
   await expect(page.locator("#dash .d-src b")).toHaveText([
-    "REAL · DUALEEG/OLD_EEG · N 30 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 30 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 30 · SAMPLE-LEVEL SPLIT",
+    "REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT",
     "REAL · DUALEEG/OLD_EEG · N ≤ 5 · SAMPLE-LEVEL SPLIT", "REAL · ENTROPY_ANALYSIS · N 6",
   ]);
   expect(errors).toEqual([]);

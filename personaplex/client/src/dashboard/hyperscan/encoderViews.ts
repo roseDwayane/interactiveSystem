@@ -14,7 +14,7 @@ const mean = (rows: number[][]) => { const flat = rows.flat(); return flat.reduc
 const gazePage: View = (ctx) => withResults(ctx, "gaze", (s, all) => {
   const src = realSource(s.source), entropy = all.sections.gazeEntropy;
   const classes = all.classes.map((c) => c.toUpperCase());
-  return block("NINE WAYS TO JOIN THE TWO GAZE MAPS",
+  return block(`${count(s.models.length)} WAYS TO JOIN THE TWO GAZE MAPS`,
       `<p>Evaluated on ${count(s.n)} samples from ${count(s.pairCount)} pairs. The page shows ${esc(SHOWN_MODEL)}. `
       + "This is not the GAZE ONLY figure of the fusion run, which was measured on other samples.</p>"
       + table(["MODEL", "ACCURACY", "PRECISION", "RECALL", "F1"], s.models.map((m) =>
@@ -60,13 +60,14 @@ const eegPage: View = (ctx) => withResults(ctx, "eeg", (s, all) => {
   const gradcam = all.sections.gradcam, entropy = all.sections.eegEntropy;
   const lo = Math.min(...entropy.byChannel.flat()), hi = Math.max(...entropy.byChannel.flat());
   return block("THE EEG ENCODER ON ITS OWN",
-      figures([{ label: "ACCURACY", text: pct(s.metrics.accuracy), cls: "c" }, { label: "PRECISION", text: pct(s.metrics.precision) }, { label: "RECALL", text: pct(s.metrics.recall) }, { label: "F1", text: pct(s.metrics.f1) }])
+      "<p>This is the EEG encoder's own run, not the EEG ONLY figure of the fusion run.</p>"
+      + figures([{ label: "ACCURACY", text: pct(s.metrics.accuracy), cls: "c" }, { label: "PRECISION", text: pct(s.metrics.precision) }, { label: "RECALL", text: pct(s.metrics.recall) }, { label: "F1", text: pct(s.metrics.f1) }])
       + confusion(s.confusion, all.classes), src)
     + block(`INTER-BRAIN SYNCHRONY · ${name} · ROWS: PLAYER A'S CHANNELS · COLUMNS: PLAYER B'S`, pickers + drawn, src, "two")
     + block(`${name} · MEAN OVER ALL PAIRS OF CHANNELS`, byBand, src)
     + block("GRAD-CAM · WHERE THE ENCODER LOOKS · BY BAND",
       table(["BAND", ...all.classes.map((c) => c.toUpperCase())], gradcam.byBand.map((b) => [b.name.toUpperCase(), ...b.values.map(tiny)]))
-      + lines(gradcam.byFrequency.values.map((y, i) => ({ name: all.classes[i].toUpperCase(), color: CLASS_COLORS[i], x: gradcam.byFrequency.hz, y })), "Hz", "GRAD-CAM", undefined, (v) => (Math.abs(v) < 0.001 && v !== 0 ? v.toExponential(1) : fixed(v, 0))),
+      + lines(gradcam.byFrequency.values.map((y, i) => ({ name: all.classes[i].toUpperCase(), color: CLASS_COLORS[i], x: gradcam.byFrequency.hz, y })), "Hz", "GRAD-CAM", undefined, (v) => (Number.isInteger(v) ? String(v) : tiny(v))),
       realSource(gradcam.source))
     + block("ENTROPY OF THE EEG RECORDINGS · BY CONDITION",
       table(["CONDITION", "RECORDINGS", "MEAN ± STD"], entropy.byCondition.map((c) => [c.name.toUpperCase(), count(c.n), spread(c)]))

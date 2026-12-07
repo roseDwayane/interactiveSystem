@@ -178,7 +178,11 @@ function packFusion(read, n) {
   if (!close(modalities[0].accuracy, overall.Accuracy)) throw new PackError(`${metricsFile}: Fused accuracy is ${modalities[0].accuracy}, but ${overallFile} says ${overall.Accuracy}`);
 
   const gainFile = `${FUSION}/06_modality_comparison/fusion_gain.csv`;
-  const gain = read.table(gainFile, ["Metric"], ["Fused", "Best_Single", "Gain", "Pct_Improvement"])
+  const gainRows = read.table(gainFile, ["Metric"], ["Fused", "Best_Single", "Gain", "Pct_Improvement"]);
+  gainRows.forEach((row, i) => {
+    if (!close(row.Gain, row.Fused - row.Best_Single, 1e-6)) throw new PackError(`${gainFile}: column "Gain", line ${i + 2} is not Fused minus Best_Single`);
+  });
+  const gain = gainRows
     .map((row) => ({ metric: row.Metric, fused: row.Fused, bestSingle: row.Best_Single, gain: row.Gain, percent: row.Pct_Improvement }));
 
   const oracleFile = `${FUSION}/06_modality_comparison/oracle_analysis.csv`;
@@ -193,6 +197,10 @@ function packFusion(read, n) {
     ["n", "acc_adaptive", "acc_fixed", "delta_pp", "mcnemar_b", "mcnemar_c", "mcnemar_p", "boot_ci_pp"]);
   if (mcnemar.n !== n) throw new PackError(`${mcnemarFile}: n is ${mcnemar.n}, but there are ${n} predictions`);
   if (!close(mcnemar.acc_adaptive, modalities[0].accuracy)) throw new PackError(`${mcnemarFile}: acc_adaptive is ${mcnemar.acc_adaptive}, but ${metricsFile} says ${modalities[0].accuracy} for Fused`);
+  // b counts the samples only the adaptive weight got right: (b − c) / n is the difference in accuracy
+  if (!close(((mcnemar.mcnemar_b - mcnemar.mcnemar_c) / n) * 100, mcnemar.delta_pp, 1e-6)) {
+    throw new PackError(`${mcnemarFile}: (mcnemar_b − mcnemar_c) / n is not delta_pp, so b and c are not "only adaptive right" and "only fixed right"`);
+  }
   if (!close(mcnemar.acc_fixed, modalities[3].accuracy)) throw new PackError(`${mcnemarFile}: acc_fixed is ${mcnemar.acc_fixed}, but ${metricsFile} says ${modalities[3].accuracy} for Fixed_Alpha_0.5`);
 
   return {
@@ -270,6 +278,7 @@ function packRules(read, n) {
     const row = coverage.find((r) => r.Rule_Name === name && r.Rule_ID === id);
     if (!row) throw new PackError(`${coverageFile}: no row for rule ${id}, "${name}"`);
     if (row.Total_Samples !== n) throw new PackError(`${coverageFile}: Total_Samples is ${row.Total_Samples} for "${name}", but there are ${n} predictions`);
+    if (!close(row.Coverage_Pct, (row.Active_Samples / n) * 100, 1e-6)) throw new PackError(`${coverageFile}: Coverage_Pct of "${name}" is not Active_Samples / Total_Samples in percent`);
     return { name, active: row.Active_Samples, percent: row.Coverage_Pct, mean: row.Mean_Firing, max: row.Max_Firing };
   });
 
@@ -387,6 +396,9 @@ function packGaze(read) {
 
   const pairFile = `${GAZE}/pair_stats.csv`;
   const pairRows = read.table(pairFile, [], ["pair_id", "correct_count", "total_count", "accuracy"]);
+  pairRows.forEach((row, i) => {
+    if (!close(row.accuracy, row.correct_count / row.total_count, 1e-9)) throw new PackError(`${pairFile}: column "accuracy", line ${i + 2} is not correct_count / total_count`);
+  });
   const pairTotal = pairRows.reduce((sum, row) => sum + row.total_count, 0);
   if (pairTotal !== n) throw new PackError(`${pairFile}: total_count adds up to ${pairTotal}, but ${predictionsFile} has ${n} rows`);
 
@@ -400,7 +412,10 @@ function packGaze(read) {
   });
 
   const tsneFile = `${GAZE}/tsne_coords.csv`;
-  const tsne = read.table(tsneFile, ["correct"], ["tsne_1", "tsne_2", "label"]);
+  const tsne = read.table(tsneFile, ["correct", "label_name"], ["tsne_1", "tsne_2", "label"]);
+  tsne.forEach((row, i) => {
+    if (CLASSES[row.label] !== row.label_name) throw new PackError(`${tsneFile}: line ${i + 2}: label ${row.label} is not "${row.label_name}"; the colours would name the wrong state`);
+  });
   if (tsne.length !== n) throw new PackError(`${tsneFile}: ${tsne.length} rows, but ${predictionsFile} has ${n} rows`);
 
   return {

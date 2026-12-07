@@ -30,10 +30,12 @@ function samples() {
   CLASSES.forEach((_, c) => {
     for (let k = 0; k < SUPPORT[c]; k++) {
       const id = list.length, other = (c + 1) % 3;
-      const kind = id % 10 === 3 ? "all_wrong" : id % 10 === 6 ? "fusion_used_eeg" : id % 5 === 0 ? "fusion_used_img" : "all_correct";
+      // every group has a count of its own, so that two of them swapped would show
+      const kind = id % 10 === 3 ? "all_wrong" : id % 10 === 6 || id === 9 ? "fusion_used_eeg" : id === 8 ? "fusion_broke_img_correct"
+        : id % 5 === 0 ? "fusion_used_img" : "all_correct";
       const img = kind === "all_wrong" || kind === "fusion_used_eeg" ? other : c;
-      const eeg = kind === "all_wrong" || kind === "fusion_used_img" ? other : c;
-      const fused = kind === "all_wrong" ? other : c;
+      const eeg = kind === "all_wrong" || kind === "fusion_used_img" || kind === "fusion_broke_img_correct" ? other : c;
+      const fused = kind === "all_wrong" || kind === "fusion_broke_img_correct" ? other : c;
       const hImg = img === c ? 0.02 + id * 0.001 : 0.6;
       const hEeg = eeg === c ? 0.03 + id * 0.002 : 0.7;
       const alpha = 0.5 + (hEeg - hImg) * 0.4;
@@ -130,7 +132,7 @@ export function fakeAnalysis() {
     all.filter((s) => s.fused !== s.truth).map((s, i) => [s.id, label(s.truth), label(s.fused), f(s.alpha), f(s.hImg), f(s.hEeg), 0.8, i % 2 ? "balanced_wrong" : "high_confidence_wrong"]));
   files["results/pseudo_dyad/adaptive_vs_fixed_mcnemar.json"] = JSON.stringify({
     checkpoint: "invented", n, acc_adaptive: accuracy, acc_fixed: fixed, delta_pp: (accuracy - fixed) * 100,
-    mcnemar_b: 2, mcnemar_c: 1, mcnemar_p: 0.25, boot_diff_pp: (accuracy - fixed) * 100, boot_ci_pp: [-1.5, 8.5],
+    mcnemar_b: 3, mcnemar_c: 2, mcnemar_p: 0.25, boot_diff_pp: (accuracy - fixed) * 100, boot_ci_pp: [-1.5, 8.5],
   }, null, 2);
 
   /* ---- gaze: 12 samples from pairs 91 and 92 ---- */
@@ -156,7 +158,8 @@ export function fakeAnalysis() {
     CLASSES.map((name, c) => [name, 40 - c * 10, 20 + c * 0.25, 0.5, 19, 22]));
 
   /* ---- EEG: its own run, with three channels ---- */
-  const eegMatrix = [[9, 1, 2], [1, 5, 3], [2, 2, 5]];
+  // 31 samples: another count than the fusion run's
+  const eegMatrix = [[9, 1, 2], [1, 5, 3], [2, 2, 6]];
   files[`${EEG}/core_metrics/overall_metrics.csv`] = csv(["Metric", "Value"], [["Accuracy", accuracyOf(eegMatrix)], ["Macro_Precision", 0.61], ["Macro_Recall", 0.62], ["Macro_F1", 0.63]]);
   files[`${EEG}/core_metrics/confusion_matrix.csv`] = confusionCsv(eegMatrix, "Predicted_");
   files[`${EEG}/ibs_connectivity/channel_names.csv`] = csv(["Index", "Channel_Name"], CHANNELS.map((name, i) => [i, name]));
@@ -173,7 +176,7 @@ export function fakeAnalysis() {
   files["figures/gradcam_matlab/gradcam_frequency_profile.csv"] = perClass("Frequency_Hz", [0, 10, 20, 30], (r, c) => 0.0002 * (4 - r) + c * 0.00002);
   files["raw_result/entropy_analysis/matlab_eeg_summary.csv"] = csv(
     ["condition", "GroupCount", "mean_mean_entropy", "std_mean_entropy", "min_mean_entropy", "max_mean_entropy"],
-    CLASSES.map((name) => [name, 2, 5.5, 0.25, 4, 6]));
+    CLASSES.map((name, c) => [name, 2, 5.5 + c * 0.25, 0.25 + c * 0.05, 4, 6]));
   files["raw_result/entropy_analysis/eeg_entropy_raw_corrected.csv"] = csv(["pair_id", "player", "trial_idx", "condition", "mean_entropy", "Fp1", "Pz", "Cz"],
     CLASSES.flatMap((name, c) => [0, 1].map((trial) => [91, "A_player", trial, name, 5, 5 + c + trial * 0.5, 4 + c + trial * 0.5, 3 + c + trial * 0.5])));
 

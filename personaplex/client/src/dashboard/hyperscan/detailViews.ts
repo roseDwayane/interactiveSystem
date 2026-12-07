@@ -9,6 +9,12 @@ import { hasDetails, type Details, type DetailsState, type SectionName, type Sou
 
 export const PACK_COMMAND = "node tools/pack_hyperscan_details.mjs";
 
+/** The four rules. RELIABLE and UNRELIABLE are memberships of a modality's entropy: they say how sure
+    the encoder is, not whether it is right (✓ and ✗ mean right and wrong elsewhere on the pages). */
+export const RULE_NAMES = [
+  "R1 · GAZE RELIABLE · EEG UNRELIABLE", "R2 · GAZE UNRELIABLE · EEG RELIABLE", "R3 · BOTH RELIABLE", "R4 · BOTH UNRELIABLE",
+];
+
 /** What the user has picked inside a page; it stays while the dashboard is open. */
 export type Picks = { ibsClass: number; ibsBand: string; ibsMeasure: string };
 export const FIRST_PICKS: Picks = { ibsClass: 0, ibsBand: "alpha", ibsMeasure: "PLV" };
@@ -89,8 +95,7 @@ const viewPage: View = ({ trace: d, window: w }) => {
     ["GAZE", f4(hi), f4(d.mu.img_rel[w]), f4(d.mu.img_unrel[w])],
     ["EEG", f4(he), f4(d.mu.eeg_rel[w]), f4(d.mu.eeg_unrel[w])],
   ]) + figures([{ label: "ΔH · EEG − GAZE", text: signed(he - hi, 4) }, { label: "H MAX", text: f4(d.params.max_entropy) }]);
-  const ruleNames = ["R1 · GAZE ✓ · EEG ✗", "R2 · GAZE ✗ · EEG ✓", "R3 · BOTH ✓", "R4 · BOTH ✗"];
-  const rules = table(["RULE", "FIRING", "β"], d.firing[w].map((v, i) => [ruleNames[i], { text: f4(v), shade: v }, f4(d.params.consequents[i])]))
+  const rules = table(["RULE", "FIRING", "α IF IT FIRED ALONE"], d.firing[w].map((v, i) => [RULE_NAMES[i], { text: f4(v), shade: v }, f4(d.params.consequents[i])]))
     + figures([{ label: "α · GAZE WEIGHT", text: f4(d.alpha[w]), cls: "f" }, { label: d.alpha[w] >= 0.5 ? "TRUSTING GAZE" : "TRUSTING EEG", text: pct(d.alpha[w] >= 0.5 ? d.alpha[w] : 1 - d.alpha[w], 0) }]);
   const ibs = bars(d.ibs[w].map((r, i) => ({ label: CHANNELS[i] ?? `CH ${i + 1}`, value: Math.abs(r), text: signed(r, 4), color: "var(--cyan)" })), 1);
   return block("VERDICT", verdict, src) + block("PROBABILITIES", probabilities, src) + block("ENTROPY → MEMBERSHIP", entropy, src)
