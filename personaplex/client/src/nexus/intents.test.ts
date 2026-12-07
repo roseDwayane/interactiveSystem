@@ -2,7 +2,7 @@
    change an expected value: Story 2 changed two, and Story 3 the eight that UC-3 rejects. */
 import { describe, expect, test } from "vitest";
 import { CARDS } from "../world/cardCatalog";
-import { matchIntent } from "./intents";
+import { describeIntent, matchIntent } from "./intents";
 import type { Intent } from "./types";
 
 const open = (card: string): Intent => ({ kind: "open_card", card });
@@ -222,5 +222,66 @@ describe("the real cards and the commands", () => {
   // the prompts name each card as cardList() writes it, and tell the model to say "Opening <card name>."
   test.each(CARDS.map(({ title }) => [title.charAt(0) + title.slice(1).toLowerCase(), title]))("the model's 「Opening %s.」 opens %s", (name, title) => {
     expect(matchIntent(`Opening ${name}.`, "model")).toEqual(open(title));
+  });
+});
+
+/* Phase C: the pages of a dashboard, by the names in the catalogue (CardData.pages). */
+describe("the pages of a dashboard", () => {
+  const page = (id: string): Intent => ({ kind: "open", page: id });
+  const pages = CARDS.flatMap(({ pages = [] }) => pages.flatMap(({ id, aliases }) => aliases.map((alias) => [alias, id] as const)));
+
+  test("HYPERSCANNING names its 14 cells, and no other card has pages", () => {
+    expect(CARDS.filter(({ pages }) => pages).map(({ title }) => title)).toEqual(["HYPERSCANNING"]);
+    expect(new Set(pages.map(([, id]) => id)).size).toBe(14);
+  });
+
+  test.each(pages)("「%s」 alone opens the page %s", (alias, id) => {
+    expect(matchIntent(alias, "speech")).toEqual(page(id));
+  });
+
+  test.each(pages)("「%s」 after a verb, and after 請 or please, opens the page %s", (alias, id) => {
+    const forms = /^[a-z]/.test(alias)
+      ? [`open ${alias}`, `show the ${alias}`, `open the ${alias} page`, `please open ${alias}`, `打開 ${alias}`, `打 開 ${alias}`]
+      : [`打開${alias}`, `顯示${alias}`, `看一下${alias}`, `請打開${alias}`, `幫 我 打 開 ${alias.split("").join(" ")}`, `打開${alias}頁面`];
+    for (const sentence of forms) expect(matchIntent(sentence, "speech"), sentence).toEqual(page(id));
+  });
+
+  // a card and the commands are matched first, so a page name that is one of them would never be heard
+  test.each(pages)("「%s」 is neither a card nor a command", (alias) => {
+    const withoutPages = CARDS.map((card) => ({ ...card, pages: undefined }));
+    expect(matchIntent(alias, "speech", withoutPages)).toBeNull();
+  });
+
+  test.each<[string, Intent]>([
+    ["eeg", focus("HYPERSCANNING")],
+    ["gaze", focus("HYPERSCANNING")],
+    ["融合", focus("HYPERSCANNING")],
+    ["打開 eeg", open("HYPERSCANNING")],
+    ["open gaze", open("HYPERSCANNING")],
+    ["打開融合", open("HYPERSCANNING")],
+    ["下一步", { kind: "next" }],
+    ["next step", { kind: "next" }],
+    ["上一頁", { kind: "prev" }],
+    ["open this", { kind: "open" }],
+  ])("「%s」 is still what it was", (sentence, intent) => {
+    expect(matchIntent(sentence, "speech")).toEqual(intent);
+  });
+
+  test.each(["我想看時間軸", "the timeline is long", "第三步怎麼做", "step 7", "第七步", "panel 5", "open step", "時間軸卡"])("「%s」 is not a command", (sentence) => {
+    expect(matchIntent(sentence, "speech")).toBeNull();
+  });
+
+  // the model is never told to open a page; its sentences name a card only by its first word
+  test.each<[string, Intent | null]>([
+    ["Opening the timeline.", null],
+    ["Opening step three.", null],
+    ["Opening the EEG encoder.", open("HYPERSCANNING")],
+  ])("the model's 「%s」", (sentence, intent) => {
+    expect(matchIntent(sentence, "model")).toEqual(intent);
+  });
+
+  test("the command line names the page", () => {
+    expect(describeIntent(page("timeline"))).toBe("OPEN PAGE TIMELINE");
+    expect(describeIntent({ kind: "open" })).toBe("OPEN");
   });
 });

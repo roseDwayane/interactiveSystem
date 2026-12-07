@@ -5,7 +5,8 @@
      head moves            parallax / the particle head looks at you
      pinch + drag          Embodied: rotate the head · World: drag the carousel
      open hand swipe ←/→   World: previous / next card · Assistant: previous / next stage · Embodied: enter World
-     pinch tap             Embodied: enter World · World: open the focused card · Assistant: pause / resume
+     pinch tap             Embodied: enter World · World: open the focused card ·
+                           Assistant: on a cell, open its page; elsewhere pause / resume
      two-hand pinch, pull apart   drill in (open)        pull together   back out */
 import { createTracker, type Tracker, type TrackerState } from "./tracker";
 import { createGestures } from "./gestures";
@@ -47,8 +48,10 @@ const gestures = createGestures({
   },
   onSelect: () => {
     const mode = nexusBus.get().mode;
-    if (mode === "assistant") emit({ kind: "pause" }); // the shell toggles pause/resume
-    else emit({ kind: "open" });
+    if (mode !== "assistant") return emit({ kind: "open" });
+    // on a cell that has a page, the tap opens it; anywhere else the shell toggles pause/resume
+    const page = cellUnderCursor();
+    emit(page ? { kind: "open", page } : { kind: "pause" });
   },
   onModeChange: (m, prev) => {
     if (m === "idle" && prev === "zoom") {
@@ -74,6 +77,15 @@ function detectSwipe(state: TrackerState) {
   const mode = nexusBus.get().mode;
   if (mode === "embodied") emit({ kind: "enter_world" });
   else emit({ kind: dx < 0 ? "next" : "prev" });
+}
+
+/** The page of the dashboard cell under the gesture cursor, if any (data-cell, which a dashboard
+    sets on each cell that opens a page). The cursor itself takes no pointer events. */
+function cellUnderCursor(): string | undefined {
+  const c = gestures.cursor;
+  if (!c) return undefined;
+  const at = document.elementFromPoint(((c.x + 1) / 2) * innerWidth, ((1 - c.y) / 2) * innerHeight);
+  return at?.closest<HTMLElement>("[data-cell]")?.dataset.cell;
 }
 
 function paintCursor() {

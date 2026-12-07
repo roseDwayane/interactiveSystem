@@ -57,6 +57,8 @@ export function decideMode(mode: Mode, identity: IdentityStatus, intent: Intent,
       if (mode === "world") return stay({ kind: "worldPrev" });
       return mode === "assistant" ? stay({ kind: "dashboardPrev" }) : stay();
     case "open":
+      // a page belongs to the dashboard, and navigation asks the dashboard: the rules do nothing with it
+      if (intent.page !== undefined) return stay();
       if (mode === "embodied") return unknown ? stay({ kind: "refuse" }) : to("world");
       return mode === "world" ? stay({ kind: "openFocused" }) : stay();
     case "back":

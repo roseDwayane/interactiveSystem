@@ -11,6 +11,9 @@ export type Dashboard = {
   /** For a dashboard that opens a page on top of itself: closes it, and says whether there was
       one. `back` asks this first, and leaves Assistant only when the answer is false. */
   closeDetail?(): boolean;
+  /** Opens the page with this id (CardData.pages), or leaves it open if it is. False when the
+      dashboard has no such page or cannot open one now. It does not take the keyboard focus. */
+  openDetail?(page: string): boolean;
 };
 
 /** What the SYSTEM dashboard shows: NEXUS's own state on this computer (Story 9, CP2 D3). A camera

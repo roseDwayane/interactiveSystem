@@ -18,7 +18,7 @@ export type Intent =
   | { kind: "focus_card"; card: string }
   | { kind: "next" }
   | { kind: "prev" }
-  | { kind: "open" }                        // open whatever is focused
+  | { kind: "open"; page?: string }         // open whatever is focused; with a page, that page of the dashboard on screen
   | { kind: "back" }                        // one level up
   | { kind: "home" }                        // back to the embodied view
   | { kind: "pause" }

@@ -67,3 +67,36 @@ describe("each problem names the card and the field", () => {
       .toEqual([{ card: "A", field: "dash.kind", problem: "\"loop\" is not a registered dashboard" }]);
   });
 });
+
+/* Phase C: the pages a dashboard opens by name (CardData.pages). */
+describe("pages", () => {
+  const withPages = (pages: CardData["pages"], aliases = ["x"]) => ({ ...card("A", aliases), pages });
+
+  test("each page name is heard like an alias, and may sound like nothing else in the catalogue", () => {
+    expect(checkCatalog([withPages([{ id: "one", aliases: ["first", "y"] }, { id: "two", aliases: ["first page", "x"] }]), card("B", ["first"])], KINDS)).toEqual([
+      { card: "A", field: "pages", problem: "\"x\" sounds the same as \"x\" of A" },
+      { card: "B", field: "aliases", problem: "\"first\" sounds the same as \"first\" of A page one" },
+    ]);
+    expect(checkCatalog([withPages([{ id: "one", aliases: ["first"] }, { id: "two", aliases: ["first"] }])], KINDS)).toEqual([
+      { card: "A", field: "pages", problem: "\"first\" sounds the same as \"first\" of A page one" },
+    ]);
+  });
+
+  test("a page may spell its own name with and without a space, but not list it twice", () => {
+    expect(checkCatalog([withPages([{ id: "one", aliases: ["time line", "timeline", "timeline"] }])], KINDS)).toEqual([
+      { card: "A", field: "pages", problem: "\"timeline\" is listed twice" },
+    ]);
+  });
+
+  test("an id is one lower-case word, used once, and every page has a name", () => {
+    expect(checkCatalog([withPages([
+      { id: "Step1", aliases: ["p"] }, { id: "one", aliases: ["q"] }, { id: "one", aliases: ["r"] }, { id: "two", aliases: [] },
+      { id: "three", aliases: ["c++"] },
+    ])], KINDS)).toEqual([
+      { card: "A", field: "pages", problem: "the id \"Step1\" must be one word in lower case letters" },
+      { card: "A", field: "pages", problem: "the id \"one\" is used twice" },
+      { card: "A", field: "pages", problem: "\"two\" has no aliases" },
+      { card: "A", field: "pages", problem: "\"c++\" cannot be heard: use lower case letters, digits, Chinese and single spaces" },
+    ]);
+  });
+});

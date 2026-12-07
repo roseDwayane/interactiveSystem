@@ -36,7 +36,7 @@ type Form = ReturnType<typeof whole>;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isLatin = (alias: string) => /^[a-z]/.test(alias);
 /** A card's aliases that are written in Latin letters, or in Chinese, as one alternation. */
-const aliasesOf = ({ aliases }: CardData, latin: boolean) =>
+const aliasesOf = ({ aliases }: { aliases: readonly string[] }, latin: boolean) =>
   aliases.filter((alias) => isLatin(alias) === latin).map(escape).join("|") || "(?!)";
 
 const R = {
@@ -58,15 +58,30 @@ const R = {
 
 const OPEN_ZH = "打開|打开|開啟|开启|進入|进入|看看|看一下|查看|顯示|显示|切到|切換到|切换到";
 const OPEN_EN = "open|show|enter|launch|go to|bring up|pull up|load";
+// a Chinese verb before an English name, such as 打開 markets; the recogniser may space its characters
+const OPEN_ZH_SPACED = OPEN_ZH.split("").join(" ?").replace(/ \?\| \?/g, "|");
 /** The forms for each card, made once for each list of cards. */
 const formsFor = (cards: readonly CardData[]) => cards.map((card) => ({
   card: card.title,
   focus: whole(aliasesOf(card, false), aliasesOf(card, true)),
   open: whole(`(${OPEN_ZH})(${aliasesOf(card, false)})(卡|卡片)?`,
               `(${OPEN_EN}) (the )?(${card.aliases.map(escape).join("|")})( card| view| dashboard)?`),
-  // a Chinese verb before an English name, such as 打開 markets
-  openMixed: new RegExp(`^(?:${OPEN_ZH.split("").join(" ?").replace(/ \?\| \?/g, "|")}) ?(?:${aliasesOf(card, true)}) ?(?:卡 ?片?)?$`),
+  openMixed: new RegExp(`^(?:${OPEN_ZH_SPACED}) ?(?:${aliasesOf(card, true)}) ?(?:卡 ?片?)?$`),
 }));
+/* A page of a dashboard, by its name alone or after a verb: 時間軸, 打開第三步, open the event log,
+   打開 step 3. The dashboard on screen decides whether it has the page. */
+const pageFormsFor = (cards: readonly CardData[]) => cards.flatMap(({ pages = [] }) => pages.map((page) => ({
+  page: page.id,
+  open: whole(`(${OPEN_ZH})?(${aliasesOf(page, false)})(頁|页|頁面|页面)?`,
+              `((${OPEN_EN}) )?(the )?(${aliasesOf(page, true)})( page| details)?`),
+  openMixed: new RegExp(`^(?:${OPEN_ZH_SPACED}) ?(?:${aliasesOf(page, true)})$`),
+})));
+const PAGE_FORMS = new WeakMap<readonly CardData[], ReturnType<typeof pageFormsFor>>();
+const pageForms = (cards: readonly CardData[]) => {
+  let forms = PAGE_FORMS.get(cards);
+  if (!forms) { forms = pageFormsFor(cards); PAGE_FORMS.set(cards, forms); }
+  return forms;
+};
 const FORMS = new WeakMap<readonly CardData[], ReturnType<typeof formsFor>>();
 const cardForms = (cards: readonly CardData[]) => {
   let forms = FORMS.get(cards);
@@ -113,6 +128,9 @@ export function matchIntent(raw: string, source: IntentSource, cards: readonly C
     if (is(open) || openMixed.test(spaced)) return { kind: "open_card", card };
     if (is(focus)) return { kind: "focus_card", card };
   }
+  for (const { page, open, openMixed } of pageForms(cards)) {
+    if (is(open) || openMixed.test(spaced)) return { kind: "open", page };
+  }
   if (is(R.home)) return { kind: "home" };
   if (is(R.world)) return { kind: "enter_world" };
   if (is(R.guest)) return { kind: "guest" };
@@ -133,7 +151,7 @@ export function describeIntent(i: Intent): string {
     case "focus_card": return `FOCUS ${i.card}`;
     case "next": return "NEXT";
     case "prev": return "PREV";
-    case "open": return "OPEN";
+    case "open": return i.page === undefined ? "OPEN" : `OPEN PAGE ${i.page.toUpperCase()}`;
     case "back": return "BACK";
     case "home": return "HOME";
     case "pause": return "PAUSE";

@@ -10,9 +10,37 @@ export type CardData = {
   telemetry: number[]; stats: [[string, string], [string, string]]; foot: [string, string];
   /* what the Assistant dashboard shows when this card is opened; kind picks the widget (default: closed-loop) */
   dash: { kind?: DashKind; eyebrow: string; sub: string; run: string; system: string };
+  /** The pages that the card's dashboard opens on top of itself, with what a user may say for each.
+      Saying one in Assistant opens it; the dashboard knows the page by its id. A page's aliases are
+      heard like a card's, so none may sound like any other alias in the catalogue. */
+  pages?: CardPage[];
 };
+export type CardPage = { id: string; aliases: string[] };
 /** A dashboard kind. Only the registered kinds exist (dashboard/registry.ts); checkCatalog checks it. */
 export type DashKind = string;
+
+/* The HYPERSCANNING cells (dashboard/hyperscan/cells.ts), in the same order. "eeg", "gaze" and 融合
+   alone are the card, so the pages that show them have longer names. */
+const step = (n: number, en: string, zh: string, ...names: string[]): string[] =>
+  [`step ${n}`, `step ${en}`, `第${n}步`, `第${zh}步`, `步驟${zh}`, `步骤${zh}`, ...names];
+const panel = (n: number, en: string, zh: string, ...names: string[]): string[] =>
+  [`panel ${n}`, `panel ${en}`, `面板${n}`, `面板${zh}`, ...names];
+const HYPERSCAN_PAGES: CardPage[] = [
+  { id: "phases", aliases: ["phases", "interaction phases", "階段", "阶段", "互動階段", "互动阶段"] },
+  { id: "accuracy", aliases: ["accuracy", "accuracies", "準確率", "准确率"] },
+  { id: "calibrate", aliases: step(1, "one", "一", "calibrate", "calibration", "校準", "校准") },
+  { id: "entropy", aliases: step(2, "two", "二", "entropy", "熵") },
+  { id: "fuzzify", aliases: step(3, "three", "三", "fuzzify", "模糊化") },
+  { id: "rules", aliases: step(4, "four", "四", "rules", "fuzzy rules", "規則", "规则") },
+  { id: "defuzzify", aliases: step(5, "five", "五", "defuzzify", "解模糊") },
+  { id: "verdict", aliases: step(6, "six", "六", "verdict", "判決", "判决") },
+  { id: "gaze", aliases: panel(1, "one", "一", "gaze encoder", "注視編碼器", "注视编码器") },
+  { id: "eeg", aliases: panel(2, "two", "二", "eeg encoder", "腦波編碼器", "脑波编码器") },
+  { id: "view", aliases: ["this window", "session view", "這個視窗", "这个视窗", "這個窗口", "这个窗口", "中央畫面", "中央画面"] },
+  { id: "fusion", aliases: panel(3, "three", "三", "fuzzy fusion", "模糊融合") },
+  { id: "events", aliases: panel(4, "four", "四", "events", "event log", "事件", "事件紀錄", "事件记录") },
+  { id: "timeline", aliases: ["timeline", "alpha timeline", "fusion weight", "時間軸", "时间轴", "融合權重", "融合权重"] },
+];
 
 export const CARDS: CardData[] = [
   { id: 'M-10', status: 'NOMINAL',       phase: 'PHASE 1', icon: 'system',    title: 'SYSTEM',
@@ -56,7 +84,8 @@ export const CARDS: CardData[] = [
     summary: 'Dyadic interaction from gaze + EEG. Fuzzy fusion 90.0% vs gaze 68.8% / EEG 78.8%, 92 windows recovered.',
     telemetry: [50,46,55,62,70,74,68,76,58,50,42,36,30,26,34,28,40,48,38,46],
     stats: [['PAIRS', '40'], ['FUSED', '90.0%']], foot: ['FOCUSED HYPERSCANNING', 'OPENED HYPERSCANNING'],
-    dash: { kind: 'hyperscan', eyebrow: 'PLATE · HYPERSCANNING', sub: 'GAZE <span>vs</span> EEG · FUZZY FUSION', run: 'SYNTH-01', system: 'FUZZY-GATE' } },
+    dash: { kind: 'hyperscan', eyebrow: 'PLATE · HYPERSCANNING', sub: 'GAZE <span>vs</span> EEG · FUZZY FUSION', run: 'SYNTH-01', system: 'FUZZY-GATE' },
+    pages: HYPERSCAN_PAGES },
   { id: 'M-08', status: 'ONLINE',        phase: 'PHASE 2', icon: 'intel',     title: 'INTEL',
     aliases: ['intel', 'intelligence', 'news', '情報', '情报', '新聞', '新闻'],
     summary: 'F1 in Texas: the American race that fans love to attend.',
@@ -73,7 +102,7 @@ export const CARDS: CardData[] = [
 
 export const cardIndex = (title: string) => CARDS.findIndex((c) => c.title === title.toUpperCase());
 
-export type CatalogProblem = { card: string; field: "title" | "aliases" | "dash.kind"; problem: string };
+export type CatalogProblem = { card: string; field: "title" | "aliases" | "dash.kind" | "pages"; problem: string };
 
 /* What the voice matcher can hear: lower case Latin letters, digits, Chinese characters and single
    spaces. Anything else is removed or changed before matching, so an alias with it is never heard. */
@@ -84,10 +113,21 @@ export function checkCatalog(cards: readonly CardData[], dashKinds: readonly str
   const problems: CatalogProblem[] = [];
   const titles = new Map<string, number>();
   // an alias by what the matcher compares: spaces do not count
-  const heardAs = new Map<string, { index: number; card: string; alias: string }>();
-  for (const [index, { title, aliases, dash }] of cards.entries()) {
+  // whose it is: a card's own aliases, or one page's; one owner may spell an alias with and without spaces
+  const heardAs = new Map<string, { owner: string; name: string; alias: string }>();
+  const listed = new Set<string>();
+  for (const [index, { title, aliases, dash, pages }] of cards.entries()) {
     const card = title || "(no title)";
     const report = (field: CatalogProblem["field"], problem: string) => { problems.push({ card, field, problem }); };
+    const hear = (field: "aliases" | "pages", alias: string, owner: string, name: string) => {
+      if (!HEARABLE.test(alias)) { report(field, `"${alias}" cannot be heard: use lower case letters, digits, Chinese and single spaces`); return; }
+      if (listed.has(`${owner} ${alias}`)) { report(field, `"${alias}" is listed twice`); return; }
+      listed.add(`${owner} ${alias}`);
+      const heard = alias.replace(/ /g, "");
+      const first = heardAs.get(heard);
+      if (!first) heardAs.set(heard, { owner, name, alias });
+      else if (first.owner !== owner) report(field, `"${alias}" sounds the same as "${first.alias}" of ${first.name}`);
+    };
     if (!title) report("title", "is empty");
     else if (!/^[A-Z]+$/.test(title)) report("title", "must be one word in capital letters");
     const key = title.toUpperCase();
@@ -98,13 +138,14 @@ export function checkCatalog(cards: readonly CardData[], dashKinds: readonly str
     else if (title && !aliases.includes(title.toLowerCase())) {
       report("aliases", `must include "${title.toLowerCase()}", or the model's "Opening ${title}." finds no card`);
     }
-    for (const alias of aliases ?? []) {
-      if (!HEARABLE.test(alias)) { report("aliases", `"${alias}" cannot be heard: use lower case letters, digits, Chinese and single spaces`); continue; }
-      const heard = alias.replace(/ /g, "");
-      const owner = heardAs.get(heard);
-      if (!owner) heardAs.set(heard, { index, card, alias });
-      else if (owner.index !== index) report("aliases", `"${alias}" sounds the same as "${owner.alias}" of ${owner.card}`);
-      else if (owner.alias === alias) report("aliases", `"${alias}" is listed twice`);
+    for (const alias of aliases ?? []) hear("aliases", alias, `${index}`, card);
+    const ids = new Set<string>();
+    for (const { id, aliases: names } of pages ?? []) {
+      if (!/^[a-z]+$/.test(id)) report("pages", `the id "${id}" must be one word in lower case letters`);
+      else if (ids.has(id)) report("pages", `the id "${id}" is used twice`);
+      ids.add(id);
+      if (!names.length) report("pages", `"${id}" has no aliases`);
+      for (const alias of names) hear("pages", alias, `${index}/${id}`, `${card} page ${id}`);
     }
     const kind = dash.kind ?? "loop";
     if (!dashKinds.includes(kind)) report("dash.kind", `"${kind}" is not a registered dashboard`);

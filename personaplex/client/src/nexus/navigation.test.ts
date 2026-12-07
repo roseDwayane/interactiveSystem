@@ -327,6 +327,56 @@ describe("back while the dashboard has a detail page open", () => {
   });
 });
 
+/* Phase C: a page named by voice, or under a gesture's pinch, is asked of the dashboard on screen,
+   and only in Assistant. The rules do nothing with it, so it never opens the focused World card. */
+describe("open with a page", () => {
+  function shown(mode: Mode, answer: boolean | "none" = true) {
+    const all = start(mode, "HYPERSCANNING");
+    const asked: unknown[][] = [];
+    const dashboard = fakeDashboard((method, ...args) => { asked.push([method, ...args]); });
+    if (answer !== "none") dashboard.openDetail = (page) => { asked.push(["openDetail", page]); return answer; };
+    all.views.current.dashboard = dashboard;
+    all.calls.length = 0;
+    return { ...all, asked };
+  }
+
+  test.each(["speech", "gesture", "key", "ui"] as const)("opens the page on the dashboard and stays in Assistant (%s)", (source) => {
+    const { nav, asked, calls, saves, savedState } = shown("assistant");
+    nav.handle({ kind: "open", page: "timeline" }, source);
+    expect(asked).toEqual([["openDetail", "timeline"]]);
+    expect(savedState()).toEqual({ mode: "assistant", openedCard: "HYPERSCANNING" });
+    expect(saves).toEqual([]);
+    expect(calls.map(({ call, args }) => [call, args])).toEqual([["ActivityLog.write", ["DASH", "DETAIL TIMELINE", false]]]);
+  });
+
+  test("a page that the dashboard does not have, or a dashboard without pages, is logged and changes nothing", () => {
+    for (const answer of [false, "none"] as const) {
+      const { nav, calls, saves, savedState } = shown("assistant", answer);
+      nav.handle({ kind: "open", page: "timeline" }, "speech");
+      expect(savedState().mode, String(answer)).toBe("assistant");
+      expect(saves).toEqual([]);
+      expect(calls.map(({ call, args }) => [call, args])).toEqual([["ActivityLog.write", ["DASH", "NO PAGE TIMELINE HERE", false]]]);
+    }
+  });
+
+  test("in World and in Embodied it does nothing at all: not even the focused card opens", () => {
+    for (const mode of ["world", "embodied"] as const) {
+      const { nav, asked, calls, saves, scheduler } = shown(mode);
+      nav.handle({ kind: "open", page: "timeline" }, "speech");
+      scheduler.pass(1000);
+      expect(asked, mode).toEqual([]);
+      expect(calls, mode).toEqual([]);
+      expect(saves, mode).toEqual([]);
+    }
+  });
+
+  test("open without a page is what it always was", () => {
+    const { nav, asked } = shown("assistant");
+    nav.handle({ kind: "open" }, "gesture");
+    expect(asked).toEqual([]);
+  });
+});
+
 test("a delayed opening uses the World from when the intent arrived, even if it is replaced halfway", () => {
   const { nav, calls, scheduler, replaceWorld } = start("embodied");
   nav.handle({ kind: "open_card", card: "PROJECTS" }, "speech");

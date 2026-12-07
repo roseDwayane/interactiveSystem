@@ -29,3 +29,17 @@ test.each(mapped.map((row) => [row.id, row] as const))("%s", (id, { result, then
   // the second intent arrives in the mode that the first one led to
   expect(second && decideMode(result.mode, before.identity.status, second, source)).toStrictEqual(then);
 });
+
+/* Phase C: an open that names a page is the dashboard's, and navigation asks the dashboard. The
+   rules leave it alone in every mode, for every identity and source, so it never opens the focused
+   World card and never refuses. It is not in the recordings, which have only open without a page. */
+test("open with a page changes nothing in the rules", () => {
+  for (const mode of ["embodied", "world", "assistant"] as const) {
+    for (const identity of ["unknown", "verified", "guest"] as const) {
+      for (const source of ["speech", "model", "gesture", "key", "ui"] as const) {
+        expect(decideMode(mode, identity, { kind: "open", page: "timeline" }, source)).toStrictEqual({ mode, actions: [] });
+      }
+    }
+  }
+  expect(recorded.some(({ intent, then }) => [intent, then].some((i) => i?.kind === "open" && "page" in i))).toBe(false);
+});

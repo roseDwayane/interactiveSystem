@@ -40,6 +40,9 @@ export type DetailLayer = {
   /** Marks the cells, once the page behind them is built. */
   enable(): void;
   show(id: CellId): void;
+  /** Opens a page that the voice or a gesture named, without taking the focus, or leaves it open
+      if it is. False when no page can open now. */
+  reach(id: CellId): boolean;
   /** False when no page was open. */
   close(): boolean;
   /** To the next or the previous cell's page. False when no page is open. */
@@ -139,8 +142,10 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     }
   }
 
+  const canOpen = () => enabled && !disposed && hooks.active() && hooks.trace() !== null;
+
   function show(id: CellId, takeFocus = false) {
-    if (!enabled || disposed || !hooks.active() || !hooks.trace()) return;
+    if (!canOpen()) return;
     const paused = hooks.paused();
     if (mustPause(state, paused)) hooks.pause();
     state = opened(state, id, paused);
@@ -235,6 +240,11 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
       enabled = true;
     },
     show: (id) => show(id, true),
+    reach(id) {
+      if (!canOpen()) return false;
+      if (state.open !== id) show(id);
+      return true;
+    },
     close: () => close(),
     step(by) {
       const next = neighbour(state, by);

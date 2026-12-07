@@ -94,10 +94,10 @@ export const NexusHUD: FC<{ state: NexusState; help: boolean; onCloseHelp: () =>
               <tr><th>頭部</th><td>移動頭部 → 視差；人形會轉向你。</td></tr>
               <tr><th>單手捏合拖曳</th><td>Embodied 轉動人形 · World 拖動卡片輪播</td></tr>
               <tr><th>揮手（張開手掌左右掃）</th><td>Embodied 進入 World · World 上/下一張 · Assistant 上/下一步</td></tr>
-              <tr><th>捏一下放開</th><td>Embodied 進入 World · World 打開卡片 · Assistant 暫停/繼續</td></tr>
+              <tr><th>捏一下放開</th><td>Embodied 進入 World · World 打開卡片 · Assistant 游標在有詳細頁的格子上就打開它，其他地方暫停/繼續</td></tr>
               <tr><th>雙手捏合拉開 / 靠近</th><td>往下鑽（打開）/ 退回上一層</td></tr>
               <tr><th>鍵盤</th><td>1 待機 · 2 World · 3 打開聚焦的卡（World） · ← → 切換 · Enter 打開 · Esc 返回 · P 暫停 · G 訪客 · C 鏡頭 · M 語音指令 · / 輸入指令 · H 本說明</td></tr>
-              <tr><th>HYPERSCANNING 詳細頁</th><td>點任一格，或用 Tab 選取後按 Enter，打開該格的詳細頁（重播暫停）· 開著時 ← → 換到相鄰那一格 · Esc 或「返回」先關閉詳細頁，再按一次才回 World · 每個區塊下方標明資料是 SYNTH（重播）還是 REAL（實驗結果）</td></tr>
+              <tr><th>HYPERSCANNING 詳細頁</th><td>點任一格，或用 Tab 選取後按 Enter，打開該格的詳細頁（重播暫停）· 也可以說格子的名稱：「時間軸」「第三步」「面板二」「準確率」「這個視窗」，或 open the timeline、step 3、panel 2 · 開著時 ← → 換到相鄰那一格 · Esc 或「返回」先關閉詳細頁，再按一次才回 World · 每個區塊下方標明資料是 SYNTH（重播）還是 REAL（實驗結果）</td></tr>
             </tbody>
           </table>
           <div className="note">身份驗證：按 START 後說幾句話，聲紋辨識在同一次對話中連續兩次認出同一人即鎖定身份（分數門檻由聲紋服務決定）並以該人設重新連線；中間有一次沒認出人就重新計算，重送的結果不算；START 後，聲紋服務已就緒但沒有登錄任何聲紋時，立刻以訪客進入；沒有聲紋服務時，等 6 秒後以訪客進入。START 前不會自動成為訪客，但可以按 G。</div>

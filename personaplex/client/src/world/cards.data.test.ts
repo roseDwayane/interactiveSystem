@@ -9,8 +9,9 @@ test("there are nine recorded cards", () => {
 });
 
 test("every field of every card is the same, in the same order", () => {
-  // Story 8 added each card's aliases, which the recording does not have; intents.test.ts checks them
-  const withoutAliases = CARDS.map((card) => Object.fromEntries(Object.entries(card).filter(([key]) => key !== "aliases")));
+  // Story 8 added each card's aliases, which the recording does not have; intents.test.ts checks them.
+  // Phase C added the pages of HYPERSCANNING's dashboard, which intents.test.ts checks too.
+  const withoutAliases = CARDS.map((card) => Object.fromEntries(Object.entries(card).filter(([key]) => key !== "aliases" && key !== "pages")));
   // Story 9 gave SYSTEM its own dashboard and replaced dashboard texts that looked like real data
   const before = structuredClone(recorded.cards);
   before[0].dash = { kind: "system", eyebrow: "PLATE · SYSTEM", sub: "MODE · CAMERA · SPEECH · VOICE LINK", run: "LOCAL", system: "NEXUS-CORE" };

@@ -8,6 +8,7 @@ import { CLASS_COLORS, CLASS_SHORT, channelsOf, eegFrame, gazeFrame, gazeImage, 
 import { createHsStage, type HsStage, type Rect } from "./stage";
 import type { Dashboard } from "../types";
 import { createDetailLayer } from "./detailLayer";
+import { isCellId } from "./cells";
 import QUOTED from "./quoted.json";
 
 const LOOP = 30;              // seconds per pass over all windows (240 windows → 8 per second)
@@ -509,6 +510,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
     next() { if (!data || detail.step(1)) return; const cur = currentW(); const e = data.events.find((x) => x.w > cur) ?? data.events[0]; if (e) jumpTo(e.w); },
     prev() { if (!data || detail.step(-1)) return; const cur = currentW(); const list = data.events.filter((x) => x.w < cur - 1); const e = list[list.length - 1] ?? data.events[data.events.length - 1]; if (e) jumpTo(e.w); },
     closeDetail: () => detail.close(),
+    openDetail: (page) => isCellId(page) && detail.reach(page),
     setHeader(h) {
       for (const [k, v] of Object.entries(h)) {
         if (v === undefined) continue;

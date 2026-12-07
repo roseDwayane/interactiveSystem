@@ -69,6 +69,13 @@ export function createNavigation({ navigation, identityStatus, views, log, help,
       if (intent.kind === "back" && navigation.get().mode === "assistant" && views.dashboard()?.closeDetail?.()) {
         return log.write("DASH", "DETAIL CLOSED", false);
       }
+      /* A page, named by voice or picked by a gesture, opens only on the dashboard on screen. Opening
+         the page that is already open leaves it open. */
+      if (intent.kind === "open" && intent.page !== undefined) {
+        if (navigation.get().mode !== "assistant") return;
+        const opened = views.dashboard()?.openDetail?.(intent.page) ?? false;
+        return log.write("DASH", opened ? `DETAIL ${intent.page.toUpperCase()}` : `NO PAGE ${intent.page.toUpperCase()} HERE`, false);
+      }
       const world = views.world();
       const { mode, actions } = decideMode(navigation.get().mode, identityStatus(), intent, source);
       if (!world && actions.some(({ kind }) => kind === "needWorld")) return;
