@@ -252,6 +252,72 @@ test("leaving Assistant keeps the opened card", () => {
   expect(savedState()).toEqual({ mode: "world", openedCard: "PROJECTS" });
 });
 
+/* A dashboard may have a detail page open on top of it (HYPERSCANNING). `back` closes that page
+   first, and leaves Assistant only when there was none. Nothing else asks the dashboard. */
+describe("back while the dashboard has a detail page open", () => {
+  function opened(answer: boolean | "none", mode: Mode = "assistant") {
+    const all = start(mode, "HYPERSCANNING");
+    const asked: string[] = [];
+    const dashboard = fakeDashboard((method) => { asked.push(method); });
+    if (answer !== "none") dashboard.closeDetail = () => { asked.push("closeDetail"); return answer; };
+    all.views.current.dashboard = dashboard;
+    all.calls.length = 0;
+    return { ...all, asked };
+  }
+
+  test.each(["key", "speech", "gesture", "model", "ui"] as const)("closes the page and stays in Assistant (%s)", (source) => {
+    const { nav, asked, calls, saves, savedState } = opened(true);
+    nav.handle({ kind: "back" }, source);
+    expect(asked).toEqual(["closeDetail"]);
+    expect(savedState()).toEqual({ mode: "assistant", openedCard: "HYPERSCANNING" });
+    expect(saves).toEqual([]);
+    expect(calls.map(({ call, args }) => [call, args])).toEqual([["ActivityLog.write", ["DASH", "DETAIL CLOSED", false]]]);
+  });
+
+  test("leaves for World once no page is open, as it always did", () => {
+    const { nav, asked, calls, savedState } = opened(false);
+    nav.handle({ kind: "back" }, "key");
+    expect(asked).toEqual(["closeDetail"]);
+    expect(savedState()).toEqual({ mode: "world", openedCard: "HYPERSCANNING" });
+    expect(calls.map(({ call, args }) => [call, args])).toEqual([["ActivityLog.write", ["MODE", "ASSISTANT → WORLD", true]]]);
+  });
+
+  test("a second back leaves, after the first one closed the page", () => {
+    const { nav, views, savedState } = opened(true);
+    let open = true;
+    views.current.dashboard!.closeDetail = () => { const was = open; open = false; return was; };
+    nav.handle({ kind: "back" }, "key");
+    expect(savedState().mode).toBe("assistant");
+    nav.handle({ kind: "back" }, "key");
+    expect(savedState().mode).toBe("world");
+  });
+
+  test("a dashboard without detail pages, or no dashboard, changes nothing", () => {
+    const plain = opened("none");
+    plain.nav.handle({ kind: "back" }, "key");
+    expect(plain.asked).toEqual([]);
+    expect(plain.savedState().mode).toBe("world");
+
+    const none = opened("none");
+    none.views.current.dashboard = null;
+    none.nav.handle({ kind: "back" }, "key");
+    expect(none.savedState().mode).toBe("world");
+  });
+
+  test("only back in Assistant asks", () => {
+    for (const mode of ["world", "embodied"] as const) {
+      const { nav, asked } = opened(true, mode);
+      nav.handle({ kind: "back" }, "key");
+      expect(asked, mode).toEqual([]);
+    }
+    const { nav, asked, savedState } = opened(true);
+    for (const kind of ["home", "enter_world", "show_help"] as const) nav.handle({ kind }, "key");
+    nav.handle({ kind: "open_card", card: "projects" }, "speech");
+    expect(asked.filter((method) => method === "closeDetail")).toEqual([]);
+    expect(savedState().mode).not.toBe("assistant");
+  });
+});
+
 test("a delayed opening uses the World from when the intent arrived, even if it is replaced halfway", () => {
   const { nav, calls, scheduler, replaceWorld } = start("embodied");
   nav.handle({ kind: "open_card", card: "PROJECTS" }, "speech");

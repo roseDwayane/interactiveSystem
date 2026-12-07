@@ -8,6 +8,9 @@ export type Dashboard = {
   next(): void; prev(): void;
   setHeader(h: DashHeader): void;
   dispose(): void;
+  /** For a dashboard that opens a page on top of itself: closes it, and says whether there was
+      one. `back` asks this first, and leaves Assistant only when the answer is false. */
+  closeDetail?(): boolean;
 };
 
 /** What the SYSTEM dashboard shows: NEXUS's own state on this computer (Story 9, CP2 D3). A camera

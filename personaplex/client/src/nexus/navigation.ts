@@ -64,6 +64,11 @@ export function createNavigation({ navigation, identityStatus, views, log, help,
 
   return {
     handle(intent: Intent, source: IntentSource) {
+      /* A page that the dashboard has open on top of itself is closed first. The rules never see
+         the dashboard, so this is asked here; with no such page, `back` is what it always was. */
+      if (intent.kind === "back" && navigation.get().mode === "assistant" && views.dashboard()?.closeDetail?.()) {
+        return log.write("DASH", "DETAIL CLOSED", false);
+      }
       const world = views.world();
       const { mode, actions } = decideMode(navigation.get().mode, identityStatus(), intent, source);
       if (!world && actions.some(({ kind }) => kind === "needWorld")) return;
