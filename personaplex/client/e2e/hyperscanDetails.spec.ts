@@ -539,3 +539,65 @@ for (const [name, answer, message] of [
     expect(errors).toEqual([]);
   });
 }
+
+/* ---- Story H3: the nine pages of the fusion gate ---- */
+
+/** A block of each page and a value in it that only the invented results have. */
+const FUSION_PAGES: [id: string, block: string, value: string, charts: number][] = [
+  ["phases", "HOW WELL THE FUSED MODEL NAMES EACH STATE", "70.0 % 75.0 % 72.0 % 12", 0],
+  ["accuracy", "ACCURACY ON THE SAME SAMPLES", "FIXED α 0.5 86.7 % 76.0 % 77.0 % 78.0 %", 0],
+  ["calibrate", "LEARNED TEMPERATURES", "1.2500 τ GAZE 0.7500 τ EEG", 0],
+  ["entropy", "MEAN ± STD OF H · BY STATE", "SINGLE 12 0.110 ± 0.210 0.120 ± 0.220", 1],
+  ["fuzzify", "CENTRE AND WIDTH", "EEG 0.0000 0.3300 0.9000 0.3200", 1],
+  ["rules", "MEAN FIRING · BY STATE", "SINGLE 0.2192 0.0793 0.6594 0.0421", 0],
+  ["defuzzify", "WHAT EACH RULE VOTES FOR", "R3 · BOTH ✓ +0.2500 0.5600", 2],
+  ["verdict", "WHAT THE FUSION DID WITH EACH SAMPLE", "ONLY GAZE RIGHT → FUSED RIGHT 6 · 20.0 %", 0],
+  ["fusion", "WHEN ONE INPUT IS DISTURBED", "EEG NOISE σ 0.5 87.50 % 75.00 % −12.50 pp", 1],
+];
+const oneLine = (text: string) => text.replace(/\s+/g, " ");
+
+test("each page of the fusion gate shows the packed results, and says of every block where it comes from", async ({ page, context }) => {
+  const { errors } = await openHyperscan(page, context);
+  for (const [id, block, value, charts] of FUSION_PAGES) {
+    await cell(page, id).click();
+    await expect(detail(page)).toHaveAttribute("data-page", id);
+    expect(oneLine(await blockText(page, block)), id).toContain(value);
+    await expect(page.locator("#dash .d-wait"), id).toHaveCount(0);
+    await expect(page.locator("#dash .d-body svg.d-chart"), id).toHaveCount(charts);
+    // every block has a source, and a real one names the run and its samples
+    const blocks = await page.locator("#dash .d-block").count();
+    await expect(page.locator("#dash .d-block > .d-src"), id).toHaveCount(blocks);
+    for (const label of await page.locator('#dash .d-src[data-kind="real"] b').allTextContents()) {
+      expect(label, id).toMatch(/^REAL · MULTIMODAL_FUZZY_FUSION\/FULL · N (30|8) · SAMPLE-LEVEL SPLIT$/);
+    }
+    for (const label of await page.locator('#dash .d-src[data-kind="synth"] b').allTextContents()) {
+      expect(label, id).toBe("SYNTH · REPLAYED TRACE · 240 WINDOWS · FUSION MATH REAL");
+    }
+    await page.keyboard.press("Escape");
+    await expectClosed(page);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("the scatter of ΔH against α has one dot for each sample, and the disturbances say that they are a subset", async ({ page, context }) => {
+  await openHyperscan(page, context);
+  await cell(page, "defuzzify").click();
+  await expect(page.locator("#dash .d-chart .dots circle")).toHaveCount(30);
+  expect(oneLine(await blockText(page, "ΔH AGAINST α"))).toContain("+0.750 PEARSON r");
+  await page.keyboard.press("Escape");
+  await cell(page, "fusion").click();
+  expect(oneLine(await blockText(page, "WHEN ONE INPUT IS DISTURBED"))).toContain("Measured on a subset of 8 samples");
+  await expect(page.locator("#dash .d-block", { hasText: "WHEN ONE INPUT IS DISTURBED" }).locator(".d-src b")).toHaveText("REAL · MULTIMODAL_FUZZY_FUSION/FULL · N 8 · SAMPLE-LEVEL SPLIT");
+});
+
+test("without the packed results each of the nine pages says so once, and shows no real number", async ({ page, context }) => {
+  const { errors } = await openHyperscan(page, context, ABSENT);
+  for (const [id] of FUSION_PAGES) {
+    await cell(page, id).click();
+    await expect(detail(page)).toHaveAttribute("data-page", id);
+    await expect(page.locator("#dash .d-wait"), id).toHaveText("DETAIL DATA MISSING · run node tools/pack_hyperscan_details.mjs");
+    await expect(page.locator('#dash .d-src[data-kind="real"]'), id).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  expect(errors).toEqual([]);
+});
