@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
-"""Pack the EyeGaze-Multimodal fusion trace (trace.npz) for the NEXUS Assistant dashboard.
+"""Pack an EyeGaze-Multimodal fusion trace for the NEXUS Assistant dashboard.
 
-Writes two files into personaplex/client/public/data/:
+A synthetic trace (dump_fusion_trace.py --source synth, trace.npz) becomes the two tracked files
   hyperscan.json  per-window scalars (logits → probs, α, entropies, memberships, rule firing,
                   inter-brain correlation), fusion parameters, summary stats and event list
-  hyperscan.bin   the big arrays: gaze heatmaps as uint8 [n][2][32][32], then EEG as int8 [n][2][8][128]
+  hyperscan.bin   gaze heatmaps as uint8 [n][2][32][32], then EEG as int8 [n][2][8][128]
+
+A real trace (--source real, trace_real.npz) becomes hyperscan_real.json and hyperscan_real.bin,
+which git ignores: they are real results and this repository is public. Their bin holds the
+model's input images, one pair per trial, as uint8 RGB [trials][2][h][w][3], then EEG as int8
+[n][2][32][len]. The EEG is shown at a quarter of its rate, but the inter-brain correlation is
+taken from the full recording. The dashboard plays the real trace when it is there.
 
 Usage:
-  python tools/pack_hyperscan.py                      # default trace location
-  python tools/pack_hyperscan.py --trace path/to/trace.npz --out personaplex/client/public/data
+  python tools/pack_hyperscan.py                                   # the synthetic trace
+  python tools/pack_hyperscan.py --trace path/to/trace_real.npz    # a real one
+  python tools/pack_hyperscan.py --trace ... --out personaplex/client/public/data
 """
 import argparse
 import json
@@ -21,6 +28,8 @@ DEFAULT_TRACE = Path("/Users/kyc/PythonProject/EyeGaze-Multimodal/7_Analysis/vid
 EEG_CLIP = 4.0                      # z-scored EEG clipped to ±4 before int8 quantisation
 EEG_SCALE = 127.0 / EEG_CLIP
 EVENT_MIN_GAP = 3                   # windows; keeps next/prev from hopping one window at a time
+REAL_DECIMATE = 4                   # a real window of 1024 points is shown as 256
+POSITIONS = ROOT / "tools" / "eeg_positions_32.json"
 
 
 def r4(x):
@@ -43,6 +52,34 @@ def runs_of(labels):
     return out
 
 
+def real_fields(z, images, n_channels):
+    """What only a real trace has: where it comes from, its trials and its channels."""
+    pos = json.loads(POSITIONS.read_text())
+    channels = [str(c) for c in z["eeg_channels"]]
+    if channels != pos["channels"] or len(channels) != n_channels:
+        raise SystemExit(f"eeg_channels of the trace are not the channels of {POSITIONS.name}: {channels}")
+    window_trial = z["window_trial"].astype(int)
+    trials = int(images.shape[0])
+    if window_trial.min() < 0 or window_trial.max() >= trials:
+        raise SystemExit("window_trial points outside the images of the trace")
+    return {
+        "gaze": {"kind": "image", "w": int(images.shape[3]), "h": int(images.shape[2]), "trials": trials},
+        "eeg": {"ch": n_channels, "len": int(z["eeg1"].shape[2]) // REAL_DECIMATE, "scale": r4(1.0 / EEG_SCALE),
+                "rate": int(z["eeg_sampling_rate"]) // REAL_DECIMATE, "channels": channels, "positions": pos["positions"]},
+        "windowTrial": window_trial.tolist(),
+        "real": {
+            "pair": int(z["pair"]),
+            "trials": [int(t) for t in z["trial_number"]],
+            "sampleIds": [int(s) for s in z["sample_id"]],
+            "nValidation": int(z["n_validation"]),
+            "split": str(z["split"]),
+            "selection": str(z["selection_rule"]),
+            "checkpoint": str(z["checkpoint"]).replace("\\", "/"),
+            "checkedAgainst": str(z["checked_against"]) if "checked_against" in z.files else None,
+        },
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trace", type=Path, default=DEFAULT_TRACE)
@@ -50,6 +87,8 @@ def main():
     a = ap.parse_args()
 
     z = np.load(a.trace, allow_pickle=True)
+    real = str(z["source"]) == "real"
+    name = "hyperscan_real" if real else "hyperscan"
     n = int(z["labels"].shape[0])
     labels = z["labels"].astype(int)
     pred = {k: z[f"pred_{k}"].astype(int) for k in ("img", "eeg", "fused")}
@@ -58,20 +97,28 @@ def main():
 
     # ---- big arrays → bin ----
     g1, g2 = z["gaze1"], z["gaze2"]                      # (n, 32, 32), values 0..1
-    gaze = np.stack([g1, g2], axis=1)                     # (n, 2, 32, 32)
-    peak = gaze.reshape(n, 2, -1).max(axis=2)[:, :, None, None] + 1e-9
-    gaze_u8 = np.clip(gaze / peak * 255.0, 0, 255).astype(np.uint8)
-    e1, e2 = z["eeg1"], z["eeg2"]                        # (n, 8, 128)
-    eeg = np.stack([e1, e2], axis=1)                      # (n, 2, 8, 128)
+    e1, e2 = z["eeg1"].astype(np.float32), z["eeg2"].astype(np.float32)   # synth (n, 8, 128); real (n, 32, 1024)
+    eeg = np.stack([e1, e2], axis=1)
+    if real:
+        # what is drawn: the mean of every REAL_DECIMATE points
+        eeg = eeg.reshape(*eeg.shape[:3], -1, REAL_DECIMATE).mean(axis=4)
+        images = z["gaze_thumb"]                          # (trials, 2, h, w, 3) uint8, the model's input
+        if images.dtype != np.uint8 or images.ndim != 5 or images.shape[1] != 2 or images.shape[4] != 3:
+            raise SystemExit(f"gaze_thumb: expected uint8 (trials, 2, h, w, 3), got {images.dtype} {images.shape}")
+        gaze_bytes = images.tobytes(order="C")
+    else:
+        gaze = np.stack([g1, g2], axis=1)                 # (n, 2, 32, 32)
+        peak = gaze.reshape(n, 2, -1).max(axis=2)[:, :, None, None] + 1e-9
+        gaze_bytes = np.clip(gaze / peak * 255.0, 0, 255).astype(np.uint8).tobytes(order="C")
     eeg_i8 = np.clip(np.round(eeg * EEG_SCALE), -127, 127).astype(np.int8)
 
     a.out.mkdir(parents=True, exist_ok=True)
-    with open(a.out / "hyperscan.bin", "wb") as f:
-        f.write(gaze_u8.tobytes(order="C"))
+    with open(a.out / f"{name}.bin", "wb") as f:
+        f.write(gaze_bytes)
         f.write(eeg_i8.tobytes(order="C"))
 
     # ---- per-window scalars ----
-    # inter-brain correlation per channel (Pearson within the window) — the IBS arcs in the 3D view
+    # inter-brain correlation per channel (Pearson within the window, at the full rate) — the IBS arcs in the 3D view
     ibs = np.zeros((n, e1.shape[1]))
     for i in range(n):
         for c in range(e1.shape[1]):
@@ -109,7 +156,7 @@ def main():
         "source": str(z["source"]),
         "mode": str(z["mode"]),
         "gaze": {"w": 32, "h": 32},
-        "eeg": {"ch": int(e1.shape[1]), "len": int(e1.shape[2]), "scale": r4(1.0 / EEG_SCALE)},
+        "eeg": {"ch": int(e1.shape[1]), "len": int(eeg.shape[3]), "scale": r4(1.0 / EEG_SCALE)},
         "params": {
             "temp_img": r4(float(z["temp_img"])), "temp_eeg": r4(float(z["temp_eeg"])),
             "max_entropy": r4(float(z["max_entropy"])),
@@ -136,14 +183,16 @@ def main():
             "corr_dh_alpha": r4(corr),
         },
     }
-    with open(a.out / "hyperscan.json", "w") as f:
+    if real:
+        doc.update(real_fields(z, images, e1.shape[1]))
+    with open(a.out / f"{name}.json", "w") as f:
         json.dump(doc, f, separators=(",", ":"))
 
     print(f"windows {n} · events {len(events)} ({sum(e['kind']=='recovered' for e in events)} recovered, "
           f"{sum(e['kind']=='phase' for e in events)} phase changes) · recovered total {int(recovered.sum())}")
     print(f"acc gaze {doc['summary']['acc']['img']} · eeg {doc['summary']['acc']['eeg']} · fused {doc['summary']['acc']['fused']} · corr(ΔH, α) {corr:.3f}")
-    for name in ("hyperscan.bin", "hyperscan.json"):
-        print(f"{name}: {(a.out / name).stat().st_size / 1024:.0f} KB")
+    for file in (f"{name}.bin", f"{name}.json"):
+        print(f"{file}: {(a.out / file).stat().st_size / 1024:.0f} KB")
 
 
 if __name__ == "__main__":

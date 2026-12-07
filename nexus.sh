@@ -120,6 +120,8 @@ e2e() {
     && NODE_ENV=production "$bin/vite" build --config e2e/harness/vite.config.ts --outDir "$cache/harness" --emptyOutDir --logLevel warn \
     && NODE_ENV=production "$bin/vite" build --config e2e/harness/system/vite.config.ts --outDir "$cache/harness-system" --emptyOutDir --logLevel warn \
     || { echo "e2e: FAILED (the build failed)"; return 1; }
+  # Real results that git ignores may lie in public/; the tests serve invented ones themselves.
+  rm -f "$cache/app/data/hyperscan_details.json" "$cache/app/data/hyperscan_real.json" "$cache/app/data/hyperscan_real.bin"
   # The variables would start Playwright's watch mode or use a browser on another machine.
   dir="$(mktemp -d)"
   env -u PWTEST_WATCH -u PW_TEST_CONNECT_WS_ENDPOINT NEXUS_TESTS_FINISHED="$dir/finished" \

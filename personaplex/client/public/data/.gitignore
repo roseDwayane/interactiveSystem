@@ -1,3 +1,5 @@
-# The packed results of the real experiments (tools/pack_hyperscan_details.mjs). They must never be
-# committed: this repository is public.
+# Real results: the packed analysis (tools/pack_hyperscan_details.mjs) and a real trace
+# (tools/pack_hyperscan.py). They must never be committed: this repository is public.
 /hyperscan_details.json
+/hyperscan_real.json
+/hyperscan_real.bin

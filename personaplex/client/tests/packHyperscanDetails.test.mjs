@@ -216,7 +216,7 @@ describe("the command", () => {
   });
 });
 
-test("git ignores the packed real results, and only those", () => {
+test("git ignores the packed real results and a real trace, and only those", () => {
   const ignore = readFileSync(new URL("../public/data/.gitignore", import.meta.url), "utf8").split("\n").filter((line) => line && !line.startsWith("#"));
-  expect(ignore).toEqual([`/${OUTPUT_NAME}`]);
+  expect(ignore).toEqual([`/${OUTPUT_NAME}`, "/hyperscan_real.json", "/hyperscan_real.bin"]);
 });
