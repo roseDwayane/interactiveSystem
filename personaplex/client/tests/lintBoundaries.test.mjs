@@ -43,6 +43,7 @@ test("the layers are the ones in the architecture document", () => {
     "nexus/keyboard": { never: ["nexus/inputs", "nexus/speech"] },
     "dashboard/registry": { only: ["dashboard/types", "world/cardCatalog"] },
     "dashboard/system/": { local: ["dashboard/types", "nexus/ports"] },
+    "dashboard/hyperscan/": { local: ["dashboard/types", "nexus/pose"] },
   });
   expect(ADAPTER_MAY_USE).toEqual(["tracking/tracker", "protocol/types"]);
 });
@@ -250,6 +251,23 @@ describe("modules with their own rule", () => {
     expect(await broken(file, "export const load = (x: string) => import(`../../nexus/${x}`);")).toEqual(["layers/imports"]);
     for (const path of [from(file, "dashboard/types"), from(file, "nexus/ports"), from(file, "nexus/types"),
       from(file, "dashboard/system/layout"), "./system.css", "three"]) {
+      expect(await broken(file, `import * as it from "${path}"; export { it };`), path).toEqual([]);
+    }
+  });
+
+  /* The HYPERSCANNING dashboard and its detail pages. The shell reaches them through the Dashboard
+     type alone; the only thing they take from it is the head pose, which the 3D stage follows. */
+  test.each(["hyperscan.ts", "detailLayer.ts", "detailViews.ts", "stage.ts", "pages/gaze.ts"])("dashboard/hyperscan/%s knows nothing of the shell", async (name) => {
+    const file = `dashboard/hyperscan/${name}`;
+    for (const module of ["nexus/bus", "nexus/navigation", "nexus/keyboard", "nexus/ports", "nexus/systemStatus", "nexus/speech",
+      "particles/visualBus", "tracking/controller", "dashboard/registry", "dashboard/scene", "dashboard/system/systemDashboard", "nexus/testing/fakePorts"]) {
+      const code = `import * as it from "${from(file, module)}"; export { it };`;
+      expect(await broken(file, code), module).toEqual(["layers/imports"]);
+      expect(await broken(file, `/* eslint-disable */\n${code}`), module).toEqual(["layers/imports"]);
+    }
+    expect(await broken(file, 'export const all = import.meta.glob("../../nexus/*.ts", { eager: true });')).toEqual(["layers/imports"]);
+    for (const path of [from(file, "dashboard/types"), from(file, "nexus/pose"), from(file, "nexus/types"), from(file, "world/cardCatalog"),
+      from(file, "dashboard/hyperscan/data"), from(file, "dashboard/hyperscan/quoted.json"), "./hyperscan.css", "three"]) {
       expect(await broken(file, `import * as it from "${path}"; export { it };`), path).toEqual([]);
     }
   });

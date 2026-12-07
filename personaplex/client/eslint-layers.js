@@ -38,6 +38,8 @@ export const OUTER = [
   "nexus/NexusShell.tsx", "nexus/NexusHUD.tsx", "world/WorldView.tsx", "world/world.ts",
   "dashboard/DashboardView.tsx", "dashboard/dashboard.ts", "dashboard/scene.ts",
   "dashboard/hyperscan/hyperscan.ts", "dashboard/hyperscan/stage.ts", "dashboard/hyperscan/data.ts",
+  "dashboard/hyperscan/cells.ts", "dashboard/hyperscan/details.ts", "dashboard/hyperscan/charts.ts",
+  "dashboard/hyperscan/detailViews.ts", "dashboard/hyperscan/detailLayer.ts",
   "dashboard/system/systemDashboard.ts",
   "particles/ParticleHead.tsx", "particles/ParticleScene.ts", "particles/shaders.ts",
   "speaker/SpeakerEnroll.tsx", "tracking/tracker.ts",
@@ -56,6 +58,8 @@ export const MODULES = {
   "dashboard/registry": { only: ["dashboard/types", "world/cardCatalog"] },
   // reads its state through an interface
   "dashboard/system/": { local: ["dashboard/types", "nexus/ports"] },
+  // knows nothing of the shell: only the head pose, which the 3D stage follows
+  "dashboard/hyperscan/": { local: ["dashboard/types", "nexus/pose"] },
 };
 
 const layerOf = (module) => Object.keys(LAYERS).find((layer) => LAYERS[layer].includes(module));

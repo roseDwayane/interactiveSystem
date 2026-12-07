@@ -1,10 +1,13 @@
 /* Assistant mode · HYPERSCANNING: replays a 240-window dyadic session (EyeGaze-Multimodal
    fusion trace) through the uncertainty-aware fuzzy fusion, on a landscape 1920×1080 stage.
    Same control surface as the Closed-Loop dashboard: pause / resume / next / prev, where
-   next and prev jump between events (fusion rescued a wrong modality, or the phase changed). */
+   next and prev jump between events (fusion rescued a wrong modality, or the phase changed).
+   Every cell opens a detail page (detailLayer.ts). While one is open, next and prev go to the
+   neighbouring cell's page, and back closes it before it leaves Assistant. */
 import { CLASS_COLORS, CLASS_SHORT, eegFrame, gazeFrame, loadHyperscan, type HyperscanData, type HsEvent } from "./data";
 import { CHANNELS, createHsStage, type HsStage, type Rect } from "./stage";
 import type { Dashboard } from "../types";
+import { createDetailLayer } from "./detailLayer";
 import QUOTED from "./quoted.json";
 
 const LOOP = 30;              // seconds per pass over all windows (240 windows → 8 per second)
@@ -152,6 +155,11 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
   let curW = -1, curStep = -1, calloutUntil = -1, eventsKey = "";
   const focusCur: Rect = { x: 400, y: 200, w: 300, h: 200 };
   let headerQueue: Record<string, string> = {};
+  const showPaused = () => { const r = root.querySelector('[data-el="rot"]'); if (r) r.textContent = paused ? "PAUSED" : "ROTATING"; };
+  /* The replay itself: the user's own pause and resume go through `api`, which also tells the
+     detail layer that the user has taken over. */
+  const stop = () => { if (!paused) { paused = true; pausedAt = performance.now(); showPaused(); } };
+  const go = () => { if (paused) { t0 += performance.now() - pausedAt; paused = false; showPaused(); } };
 
   function fit() {
     scale = Math.min(innerWidth / STAGE_W, (innerHeight - TOP_INSET) / STAGE_H);
@@ -386,6 +394,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       el.spark.setAttribute("points", sparkPts.map((v, i) => `${i * 3},${17 - v * 15}`).join(" "));
 
       three_.setWindow(w, hmA, hmB);
+      detail.windowChanged();
     };
 
     frameExtra = (t: number, w: number, frac: number) => {
@@ -406,6 +415,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       Object.assign(el.focus.style, { left: `${focusCur.x}px`, top: `${focusCur.y}px`, width: `${focusCur.w}px`, height: `${focusCur.h}px` });
     };
     el.rot.textContent = paused ? "PAUSED" : "ROTATING";
+    detail.enable();
   }
 
   /* ---------- frame loop ---------- */
@@ -430,6 +440,8 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
     t0 = now - target * 1000;
   };
 
+  const detail = createDetailLayer(stage, { trace: () => data, window: currentW, paused: () => paused, pause: stop, resume: go, jumpTo });
+
   /* ---------- load ---------- */
   Promise.all([loadHyperscan(), fetch("/data/bust.bin").then((r) => { if (!r.ok) throw new Error(`bust.bin: HTTP ${r.status}`); return r.arrayBuffer(); })])
     .then(([d, bust]) => {
@@ -452,14 +464,17 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       if (on === active) return;
       active = on;
       root.classList.toggle("active", on);
-      if (on) { fit(); t0 = performance.now(); curW = -1; curStep = -1; paused = false; eventsKey = ""; const r = root.querySelector('[data-el="rot"]'); if (r) r.textContent = "ROTATING"; raf = requestAnimationFrame(frame); }
+      // a page that is open when the dashboard is hidden is gone when it is shown again
+      detail.reset();
+      if (on) { fit(); t0 = performance.now(); curW = -1; curStep = -1; paused = false; eventsKey = ""; showPaused(); raf = requestAnimationFrame(frame); }
       else cancelAnimationFrame(raf);
     },
-    pause() { if (!paused) { paused = true; pausedAt = performance.now(); const r = root.querySelector('[data-el="rot"]'); if (r) r.textContent = "PAUSED"; } },
-    resume() { if (paused) { t0 += performance.now() - pausedAt; paused = false; const r = root.querySelector('[data-el="rot"]'); if (r) r.textContent = "ROTATING"; } },
+    pause() { detail.userPausedOrResumed(); stop(); },
+    resume() { detail.userPausedOrResumed(); go(); },
     togglePause() { if (paused) api.resume(); else api.pause(); return paused; },
-    next() { if (!data) return; const cur = currentW(); const e = data.events.find((x) => x.w > cur) ?? data.events[0]; if (e) jumpTo(e.w); },
-    prev() { if (!data) return; const cur = currentW(); const list = data.events.filter((x) => x.w < cur - 1); const e = list[list.length - 1] ?? data.events[data.events.length - 1]; if (e) jumpTo(e.w); },
+    next() { if (!data || detail.step(1)) return; const cur = currentW(); const e = data.events.find((x) => x.w > cur) ?? data.events[0]; if (e) jumpTo(e.w); },
+    prev() { if (!data || detail.step(-1)) return; const cur = currentW(); const list = data.events.filter((x) => x.w < cur - 1); const e = list[list.length - 1] ?? data.events[data.events.length - 1]; if (e) jumpTo(e.w); },
+    closeDetail: () => detail.close(),
     setHeader(h) {
       for (const [k, v] of Object.entries(h)) {
         if (v === undefined) continue;
@@ -468,7 +483,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
         if (target) target.innerHTML = v;
       }
     },
-    dispose() { disposed = true; api.setActive(false); window.removeEventListener("resize", onResize); three?.dispose(); three = null; data = null; headerQueue = {}; root.innerHTML = ""; },
+    dispose() { disposed = true; api.setActive(false); detail.dispose(); window.removeEventListener("resize", onResize); three?.dispose(); three = null; data = null; headerQueue = {}; root.innerHTML = ""; },
   };
   return api;
 }
