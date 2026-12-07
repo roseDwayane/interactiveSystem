@@ -9,7 +9,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { headPose } from "../../nexus/pose";
-import { CHANNELS, eegFrame, type HyperscanData } from "./data";
+import { channelsOf, eegFrame, type HyperscanData } from "./data";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type HsStage = {
@@ -23,6 +23,8 @@ export type HsStage = {
 const HEAD_SCALE = 0.78;
 const SKULL = { c: new THREE.Vector3(0, 0.62, -0.03), r: 0.47 };   // bust units (measured from bust.bin)
 const EYE = new THREE.Vector3(0, 0.62, 0.42);
+/* Where the eight channels of the synthetic trace sit. A real trace brings the standard 10-20
+   positions of its own channels instead (see electrodeDirections). */
 const SEEDS = [[-0.2, 0.95, 0.38], [0.2, 0.95, 0.38], [-0.33, 1.02, 0.18], [0.33, 1.02, 0.18], [-0.46, 0.98, -0.05], [0.46, 0.98, -0.05], [-0.33, 0.92, -0.33], [0.33, 0.92, -0.33]];
 const HEAD_POS = [new THREE.Vector3(-1.85, -0.35, 1.0), new THREE.Vector3(1.85, -0.35, 1.0)];
 const SCREEN = { w: 3.4, h: 2.125, pos: new THREE.Vector3(0, 0.95, -1.9) };
@@ -79,6 +81,16 @@ const GRID_FRAG = `
     gl_FragColor = vec4(col, clamp(lines * fade * 0.8, 0.0, 1.0));
   }`;
 
+/* A real trace gives head coordinates (x right, y nose, z up, from the head's centre at ear level).
+   The bust faces +z with y up, and its skull centre sits above the ears, so the cap is lifted a
+   little before each electrode is put on the skull. */
+const CAP_LIFT = 0.045;   // metres
+export function electrodeDirections(data: HyperscanData): THREE.Vector3[] {
+  const positions = data.eeg.positions;
+  if (!positions) return SEEDS.map((s) => new THREE.Vector3(s[0], s[1], s[2]).sub(SKULL.c).normalize());
+  return positions.map(([x, y, z]) => new THREE.Vector3(x, z + CAP_LIFT, y).normalize());
+}
+
 export function createHsStage(canvas: HTMLCanvasElement, data: HyperscanData, bust: ArrayBuffer): HsStage {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(1);
@@ -105,11 +117,12 @@ export function createHsStage(canvas: HTMLCanvasElement, data: HyperscanData, bu
   const headGeom = parseBust(bust);
   const headMat = new THREE.ShaderMaterial({ uniforms: { uColor: { value: new THREE.Color(0xcdbfff) }, uSize: { value: 2 } }, vertexShader: HEAD_VERT, fragmentShader: HEAD_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const elGeom = new THREE.SphereGeometry(0.05, 10, 8);
-  const elLocal = SEEDS.map((s) => new THREE.Vector3(s[0], s[1], s[2]).sub(SKULL.c).normalize().multiplyScalar(SKULL.r).add(SKULL.c));
+  const CH = channelsOf(data).length;
+  const elLocal = electrodeDirections(data).map((d) => d.multiplyScalar(SKULL.r).add(SKULL.c));
   const heads = HEAD_POS.map((pos) => {
     const g = new THREE.Group();
     g.add(new THREE.Points(headGeom, headMat));
-    const el = new THREE.InstancedMesh(elGeom, new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.95 }), CHANNELS.length);
+    const el = new THREE.InstancedMesh(elGeom, new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.95 }), CH);
     const o = new THREE.Object3D();
     elLocal.forEach((p, i) => { o.position.copy(p); o.updateMatrix(); el.setMatrixAt(i, o.matrix); el.setColorAt(i, new THREE.Color(CYAN)); });
     g.add(el);
@@ -125,9 +138,10 @@ export function createHsStage(canvas: HTMLCanvasElement, data: HyperscanData, bu
   });
 
   // inter-brain arcs (bow towards the viewer so they stay below the screen)
-  const arcs = CHANNELS.map((_, i) => {
+  // the bows fan out between the same near and far limits, however many channels there are
+  const arcs = elLocal.map((_, i) => {
     const a = heads[0].world[i], b = heads[1].world[i];
-    const mid = a.clone().add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, 0.55 + (i % 2) * 0.2, 0.9 + (i >> 1) * 0.12));
+    const mid = a.clone().add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, 0.55 + (i % 2) * 0.2, 0.9 + (CH > 1 ? i / (CH - 1) : 0) * 0.84));
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     const mat = new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false });
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)), mat);
@@ -173,15 +187,22 @@ export function createHsStage(canvas: HTMLCanvasElement, data: HyperscanData, bu
     sctx.fillStyle = "#06031a"; sctx.fillRect(0, 0, sc.width, sc.height);
     sctx.strokeStyle = "rgba(200,180,255,0.2)"; sctx.lineWidth = 1;
     for (let i = 1; i < 4; i++) { const x = (sc.width * i) / 4, y = (sc.height * i) / 4; sctx.beginPath(); sctx.moveTo(x, 0); sctx.lineTo(x, sc.height); sctx.moveTo(0, y); sctx.lineTo(sc.width, y); sctx.stroke(); }
-    sctx.globalCompositeOperation = "lighter";
-    sctx.drawImage(screenA, 0, 0, sc.width, sc.height);
-    sctx.drawImage(screenB, 0, 0, sc.width, sc.height);
+    if (data.gaze.kind === "image") {
+      // two real images would wash each other out if added: they stand side by side
+      sctx.drawImage(screenA, 0, 0, sc.width / 2, sc.height);
+      sctx.drawImage(screenB, sc.width / 2, 0, sc.width / 2, sc.height);
+    } else {
+      sctx.globalCompositeOperation = "lighter";
+      sctx.drawImage(screenA, 0, 0, sc.width, sc.height);
+      sctx.drawImage(screenB, 0, 0, sc.width, sc.height);
+    }
     tex.needsUpdate = true;
     screenMat.opacity = 0.3 + 0.7 * alpha;
     // rays to each player's hot spot
     const hot = [data.hot.a[w], data.hot.b[w]];
     rays.forEach((r, i) => {
-      const [hx, hy] = hot[i];
+      const side = data.gaze.kind === "image";
+      const [hx, hy] = side ? [(hot[i][0] + i) / 2, hot[i][1]] : hot[i];   // each image has its own half
       const x = SCREEN.pos.x + (hx - 0.5) * SCREEN.w, y = SCREEN.pos.y + (0.5 - hy) * SCREEN.h, z = SCREEN.pos.z + 0.03;
       r.geo.attributes.position.setXYZ(1, x, y, z); r.geo.attributes.position.needsUpdate = true;
       r.spot.position.set(x, y, z);
@@ -191,7 +212,7 @@ export function createHsStage(canvas: HTMLCanvasElement, data: HyperscanData, bu
     // electrodes glow with channel energy, arcs with inter-brain correlation; both fade as trust moves to gaze
     const eegTrust = 0.3 + 0.7 * (1 - alpha);
     heads.forEach((h, p) => {
-      for (let c = 0; c < CHANNELS.length; c++) {
+      for (let c = 0; c < CH; c++) {
         const s = eegFrame(data, w, p as 0 | 1, c);
         let acc = 0; for (let i = 0; i < s.length; i++) acc += s[i] * s[i];
         const v = Math.min(1, Math.sqrt(acc / s.length) / 55);

@@ -8,7 +8,7 @@ import { VIEWS } from "../src/dashboard/hyperscan/pages";
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const details = json("../e2e/fixtures/hyperscan_details.json");
-const trace = { ...json("../public/data/hyperscan.json"), gazeU8: new Uint8Array(0), eegI8: new Int8Array(0) };
+const trace = { ...json("../public/data/hyperscan.json"), file: "public/data/hyperscan.json", gazeU8: new Uint8Array(0), eegI8: new Int8Array(0) };
 const page = (id, results = details) => renderDetail(id, { trace, window: 0, results, picks: FIRST_PICKS }, VIEWS);
 /** The words of a page, block by block, without the markup and without the charts' own labels. */
 const blocks = (html) => html.replace(/^<p class="d-about">[^<]*<\/p>/, "").split("</section>").slice(0, -1).map((block) => block.replace(/<svg[\s\S]*?<\/svg>/g, " [CHART] ").replace(/<footer[\s\S]*<\/footer>/, "")

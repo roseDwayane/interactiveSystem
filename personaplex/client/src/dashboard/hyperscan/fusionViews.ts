@@ -3,7 +3,7 @@
    trace, that part is a block of its own with its own source. */
 import type { CellId } from "./cells";
 import { bars, confusion, count, figures, fixed, grouped, lines, pct, scatter, signed, table } from "./charts";
-import { RULE_NAMES, block, realSource, synthSource, withResults, type View } from "./detailViews";
+import { RULE_NAMES, block, realSource, replaySource, withResults, type View } from "./detailViews";
 import type { Details } from "./details";
 
 const GAZE = "var(--pink)", EEG = "var(--cyan)", FUSED = "var(--violet)", RIGHT = "var(--green)", WRONG = "var(--amber)";
@@ -55,7 +55,7 @@ const accuracyPage: View = (ctx) => withResults(ctx, "fusion", (s, all) => {
 const phasesPage: View = (ctx) => {
   const d = ctx.trace;
   const replay = block("PHASES OF THE REPLAY", table(["PHASE", "WINDOWS", "LENGTH"],
-    d.runs.map(([c, s, e]) => [d.classes[c].toUpperCase(), `${s + 1} – ${e}`, count(e - s)])), synthSource(d));
+    d.runs.map(([c, s, e]) => [d.classes[c].toUpperCase(), `${s + 1} – ${e}`, count(e - s)])), replaySource(d));
   return withResults(ctx, "classes", (s) => block("HOW WELL THE FUSED MODEL NAMES EACH STATE",
     table(["STATE", "PRECISION", "RECALL", "F1", "SAMPLES"], s.report.map((r) => [r.name.toUpperCase(), pct(r.precision), pct(r.recall), pct(r.f1), count(r.support)]))
     + bars(s.report.map((r) => ({ label: r.name.toUpperCase(), value: r.support, text: `${count(r.support)} SAMPLES` }))), realSource(s.source), "two")) + replay;
@@ -63,7 +63,7 @@ const phasesPage: View = (ctx) => {
 
 const calibratePage: View = (ctx) => {
   const d = ctx.trace;
-  const replay = block("τ IN THE REPLAY", figures([{ label: "τ GAZE", text: fixed(d.params.temp_img, 4), cls: "g" }, { label: "τ EEG", text: fixed(d.params.temp_eeg, 4), cls: "c" }]), synthSource(d));
+  const replay = block("τ IN THE REPLAY", figures([{ label: "τ GAZE", text: fixed(d.params.temp_img, 4), cls: "g" }, { label: "τ EEG", text: fixed(d.params.temp_eeg, 4), cls: "c" }]), replaySource(d));
   return withResults(ctx, "calibrate", (s) => block("LEARNED TEMPERATURES",
     figures([{ label: "τ GAZE", text: fixed(s.temperatures.img, 4), cls: "g" }, { label: "τ EEG", text: fixed(s.temperatures.eeg, 4), cls: "c" }])
     + "<p>p = softmax(z / τ). A temperature above 1 softens a prediction; below 1 it sharpens it.</p>", realSource(s.source), "two")) + replay;
@@ -92,7 +92,7 @@ const fuzzifyPage: View = (ctx) => {
   const d = ctx.trace, p = d.params;
   const replay = block("THE CURVES OF THE REPLAY", table(["", "RELIABLE σ", "UNRELIABLE CENTRE", "UNRELIABLE σ"], [
     ["GAZE", fixed(p.s_rel_img, 4), fixed(p.c_unr_img, 4), fixed(p.s_unr_img, 4)], ["EEG", fixed(p.s_rel_eeg, 4), fixed(p.c_unr_eeg, 4), fixed(p.s_unr_eeg, 4)],
-  ]), synthSource(d));
+  ]), replaySource(d));
   return withResults(ctx, "fuzzify", (s) => {
     const src = realSource(s.source);
     const row = (label: string, m: "img" | "eeg") => [label, fixed(s.params[m].reliable.center, 4), fixed(s.params[m].reliable.sigma, 4), fixed(s.params[m].unreliable.center, 4), fixed(s.params[m].unreliable.sigma, 4)];

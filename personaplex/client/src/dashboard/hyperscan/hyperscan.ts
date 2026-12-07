@@ -4,7 +4,7 @@
    next and prev jump between events (fusion rescued a wrong modality, or the phase changed).
    Every cell opens a detail page (detailLayer.ts). While one is open, next and prev go to the
    neighbouring cell's page, and back closes it before it leaves Assistant. */
-import { CHANNELS, CLASS_COLORS, CLASS_SHORT, eegFrame, gazeFrame, loadHyperscan, type HyperscanData, type HsEvent } from "./data";
+import { CLASS_COLORS, CLASS_SHORT, channelsOf, eegFrame, gazeFrame, gazeImage, loadHyperscan, type HyperscanData, type HsEvent } from "./data";
 import { createHsStage, type HsStage, type Rect } from "./stage";
 import type { Dashboard } from "../types";
 import { createDetailLayer } from "./detailLayer";
@@ -15,6 +15,7 @@ const TOP_INSET = 56;         // px reserved above the stage for the shell's top
 const STAGE_W = 1920, STAGE_H = 1080;
 const CALLOUT_WINDOWS = 14;   // how long an event card stays up
 const SPARK = 40;
+const TRACKS = 8;              // the 3D view lists this many channels: all of them, or the strongest
 const pad3 = (n: number) => String(Math.round(n)).padStart(3, "0");
 const f2 = (x: number) => x.toFixed(2);
 const pct = (x: number) => (x * 100).toFixed(1) + " %";
@@ -59,10 +60,10 @@ export const TEMPLATE = `
     <div class="col">
       <div class="panel p">
         <div class="p-h"><span class="n">I</span><span class="t">GAZE ENCODER</span></div>
-        <div class="p-s">two heat maps · early-fusion ViT</div>
+        <div class="p-s" data-el="gazeSub">two heat maps · early-fusion ViT</div>
         <div class="gaze-row">
-          <div class="hm"><canvas data-el="hmA" width="32" height="32"></canvas><div class="grid"></div><span class="tag">PLAYER A</span><i class="hot" data-el="hotA"></i></div>
-          <div class="hm"><canvas data-el="hmB" width="32" height="32"></canvas><div class="grid"></div><span class="tag">PLAYER B</span><i class="hot" data-el="hotB"></i></div>
+          <div class="hm"><canvas data-el="hmA" width="32" height="32"></canvas><div class="grid"></div><span class="tag" data-el="tagA">PLAYER A</span><i class="hot" data-el="hotA"></i></div>
+          <div class="hm"><canvas data-el="hmB" width="32" height="32"></canvas><div class="grid"></div><span class="tag" data-el="tagB">PLAYER B</span><i class="hot" data-el="hotB"></i></div>
         </div>
         <div class="probs" data-el="probsImg"></div>
         <div class="kv2"><span>H<sub>gaze</sub> <b class="g" data-el="hImg">—</b></span><span class="hbar" data-el="hImgBar" style="--c:var(--pink)"></span><span>PRED <b data-el="predImg">—</b></span></div>
@@ -84,11 +85,11 @@ export const TEMPLATE = `
         <div class="v-title"><div class="t" data-h="viewTitle">DYADIC SESSION · LIVE</div><div class="s">TWO BRAINS · ONE SCREEN · <span data-el="trust">—</span></div></div>
         <div class="v-rot"><div class="t"><i class="dot"></i><span data-el="rot">ROTATING</span></div><div class="s">SOURCE <span data-el="source2">—</span> · FUSION MATH REAL</div></div>
         <div class="v-left">
-          <div class="lbl">INTER-BRAIN r</div>
+          <div class="lbl" data-el="tracksLbl">INTER-BRAIN r</div>
           <ul class="tracks" data-el="tracks"></ul>
           <div class="lbl fq">PHASE</div>
           <ol class="queue" data-el="queue"></ol>
-          <div class="tiny">bust · 8 ch · 10-20</div>
+          <div class="tiny" data-el="bustCh">bust · 8 ch · 10-20</div>
         </div>
         <div class="v-right">
           <svg class="dial" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26"/><circle cx="30" cy="30" r="2" class="c"/><line data-el="needle" x1="30" y1="30" x2="30" y2="8"/></svg>
@@ -182,6 +183,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
 
   function build(d: HyperscanData, three_: HsStage) {
     const N = d.n, P = d.params, Hmax = P.max_entropy;
+    const CHANNELS = channelsOf(d), real = d.real, image = d.gaze.kind === "image";
     const classOf = (i: number) => d.classes[i].toUpperCase();
     const el = {
       win: $("win"), of: $("of"), phaseName: $("phaseName"), pass: $("pass"), bandHead: $("bandHead"),
@@ -199,7 +201,11 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
     $("bandLabels").innerHTML = d.runs.map(([c, s, e]) => `<span style="width:${((e - s) / N) * 100}%">${classOf(c)}</span>`).join("");
     const bandSegs = [...$("band").children];
     $("accImg").textContent = pct(d.summary.acc.img); $("accEeg").textContent = pct(d.summary.acc.eeg); $("accFused").textContent = pct(d.summary.acc.fused);
-    $("source").textContent = d.source.toUpperCase(); $("source2").textContent = d.source.toUpperCase();
+    // the accuracies in the header are those of the windows that are replayed, which the source says
+    $("source").textContent = real ? `REAL · PAIR ${real.pair} · N ${N}` : d.source.toUpperCase();
+    $("source2").textContent = d.source.toUpperCase();
+    if (real) { const run = root.querySelector('[data-h="run"]'); if (run) run.textContent = `PAIR ${real.pair}`; }
+    $("bustCh").textContent = `bust · ${CHANNELS.length} ch · 10-20`;
     $("recovered").textContent = `${d.summary.recovered} / ${N}`;
     $("evTotal").textContent = `OF ${d.events.length}`;
     $("tauTiny").textContent = `τ ${f2(P.temp_img)} · ${f2(P.temp_eeg)}`;
@@ -212,6 +218,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       `ROBUST IBS · ${QUOTED.ibsTokens.value} TOKENS · ${QUOTED.ibsFeatures.value} SYNCHRONY FEATURES`,
       `EEG NOISE σ ${QUOTED.eegNoise.level} → ACC ${pct(QUOTED.eegNoise.value)} · N ${count(QUOTED.eegNoise.n)}`,
       `${N} WINDOWS · ${d.classes.length} CLASSES`, `corr(ΔH, α) ${f2(d.summary.corr_dh_alpha)}`,
+      ...(real ? [`PAIR ${real.pair} · ${real.trials.length} VALIDATION TRIALS · ACCURACIES ON THESE ${N} WINDOWS`] : []),
       `SOURCE · ${d.source.toUpperCase()} TRACE · FUSION MATH REAL`,
     ];
     const tick = TICK.map((s, i) => `<span class="${i % 3 === 1 ? "pk" : ""}">${s}</span>`).join("");
@@ -233,17 +240,39 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
     $("rules").innerHTML = RULES.map((r, i) => `<span class="n">${r[0]}</span><span>${r[1]}</span><i></i><b>0.00</b><span class="beta">→α ${f2(P.consequents[i])}</span>`).join("");
     const ruleBars = [...$("rules").querySelectorAll("i")] as HTMLElement[], ruleVals = [...$("rules").querySelectorAll("b")];
     $("ibs").innerHTML = CHANNELS.map((c) => `<div><i></i>${c}</div>`).join("");
+    $("ibs").style.setProperty("--cols", String(Math.min(CHANNELS.length, 16)));
+    stage.classList.toggle("many-ch", CHANNELS.length > 16);
     const ibsCells = [...$("ibs").children] as HTMLElement[];
-    $("tracks").innerHTML = CHANNELS.map((c) => `<li><i></i><span>${c} —</span></li>`).join("");
+    const shown = Math.min(TRACKS, CHANNELS.length);
+    if (CHANNELS.length > TRACKS) $("tracksLbl").textContent = `INTER-BRAIN r · STRONGEST ${shown} OF ${CHANNELS.length}`;
+    $("tracks").innerHTML = Array.from({ length: shown }, (_, i) => `<li><i></i><span>${CHANNELS[i]} —</span></li>`).join("");
     const tracks = [...$("tracks").children] as HTMLElement[];
     $("queue").innerHTML = d.classes.map((c) => `<li>${c.toUpperCase()}</li>`).join("");
     const queue = [...$("queue").children];
 
-    // heat maps
+    // heat maps, or the model's own input images (one pair per trial, which its windows share)
     const hmA = $<HTMLCanvasElement>("hmA"), hmB = $<HTMLCanvasElement>("hmB");
+    if (image) {
+      for (const c of [hmA, hmB]) { c.width = d.gaze.w; c.height = d.gaze.h; }
+      stage.classList.add("gaze-image");
+      $("gazeSub").textContent = "the model's two input images · early-fusion ViT";
+      $("tagA").textContent = "PLAYER A · INPUT"; $("tagB").textContent = "PLAYER B · INPUT";
+    }
     const hctx = [hmA.getContext("2d")!, hmB.getContext("2d")!];
     const img = hctx.map((c) => c.createImageData(d.gaze.w, d.gaze.h));
+    let shownTrial = -1;
     function drawHeat(w: number) {
+      if (image) {
+        const trial = d.windowTrial![w];
+        if (trial === shownTrial) return;
+        shownTrial = trial;
+        ([0, 1] as const).forEach((p) => {
+          const src = gazeImage(d, w, p), px = img[p].data;
+          for (let i = 0, j = 0; i < src.length; i += 3, j += 4) { px[j] = src[i]; px[j + 1] = src[i + 1]; px[j + 2] = src[i + 2]; px[j + 3] = 255; }
+          hctx[p].putImageData(img[p], 0, 0);
+        });
+        return;
+      }
       ([0, 1] as const).forEach((p) => {
         const src = gazeFrame(d, w, p), px = img[p].data, stops = p ? CMAP_B : CMAP_A;
         for (let i = 0; i < src.length; i++) { const [r, g, b] = cmap(src[i] / 255, stops); px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255; }
@@ -262,7 +291,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       ectx.strokeStyle = "rgba(160,118,255,0.12)"; ectx.lineWidth = 1;
       for (let c = 1; c < ch; c++) { ectx.beginPath(); ectx.moveTo(0, lane * c); ectx.lineTo(W, lane * c); ectx.stroke(); }
       ([1, 0] as const).forEach((p) => {
-        ectx.strokeStyle = p ? "rgba(93,157,255,0.7)" : "rgba(86,217,255,0.95)"; ectx.lineWidth = p ? 1.2 : 1.6;
+        ectx.strokeStyle = p ? "rgba(93,157,255,0.7)" : "rgba(86,217,255,0.95)"; ectx.lineWidth = (p ? 1.2 : 1.6) * Math.min(1, lane / 30);
         for (let c = 0; c < ch; c++) {
           const s = eegFrame(d, w, p, c), y0 = lane * (c + 0.5);
           ectx.beginPath();
@@ -270,8 +299,10 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
           ectx.stroke();
         }
       });
-      ectx.fillStyle = "rgba(130,119,166,0.9)"; ectx.font = "500 15px IBM Plex Mono, monospace";
-      for (let c = 0; c < ch; c++) ectx.fillText(CHANNELS[c], 8, lane * (c + 0.5) - 6);
+      // a label for every lane while they are tall enough, otherwise for every fourth
+      const every = lane >= 24 ? 1 : 4;
+      ectx.fillStyle = "rgba(130,119,166,0.9)"; ectx.font = `500 ${every === 1 ? 15 : 13}px IBM Plex Mono, monospace`;
+      for (let c = 0; c < ch; c += every) ectx.fillText(CHANNELS[c], 8, lane * (c + 0.5) + (every === 1 ? -6 : 4));
       ectx.fillStyle = "rgba(86,217,255,0.9)"; ectx.fillText("A", W - 44, 20); ectx.fillStyle = "rgba(93,157,255,0.9)"; ectx.fillText("B", W - 22, 20);
     }
 
@@ -351,7 +382,10 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       el.predEeg.innerHTML = `<span style="color:${CLASS_COLORS[pe]}">${classOf(pe)}</span> ${pe === L ? "✓" : "✗"}`;
       const ibs = d.ibs[w];
       ibsCells.forEach((c, i) => { const v = Math.abs(ibs[i]); (c.firstElementChild as HTMLElement).style.setProperty("--h", `${v * 100}%`); c.classList.toggle("hi", v > 0.5); });
-      tracks.forEach((t, i) => { const v = Math.abs(ibs[i]); t.style.setProperty("--w", `${8 + v * 60}px`); t.classList.toggle("hi", v > 0.5); (t.lastElementChild as HTMLElement).textContent = `${CHANNELS[i]} ${(ibs[i] >= 0 ? "+" : "") + f2(ibs[i])}`; });
+      // the strongest channels of this window, by the size of their correlation
+      const order = ibs.map((_, c) => c).sort((a, b) => Math.abs(ibs[b]) - Math.abs(ibs[a]) || a - b);
+      const listed = CHANNELS.length > tracks.length ? order : ibs.map((_, c) => c);
+      tracks.forEach((t, i) => { const c = listed[i], v = Math.abs(ibs[c]); t.style.setProperty("--w", `${8 + v * 60}px`); t.classList.toggle("hi", v > 0.5); (t.lastElementChild as HTMLElement).textContent = `${CHANNELS[c]} ${(ibs[c] >= 0 ? "+" : "") + f2(ibs[c])}`; });
 
       // fusion
       const mu = d.mu, fr = d.firing[w];
@@ -452,7 +486,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       data = d; three = st;
       build(d, st);
       fit();
-      for (const [k, v] of Object.entries(headerQueue)) { const target = root.querySelector(`[data-h="${k}"]`); if (target) target.innerHTML = v; }
+      for (const [k, v] of Object.entries(headerQueue)) { if (k === "run" && d.real) continue; const target = root.querySelector(`[data-h="${k}"]`); if (target) target.innerHTML = v; }
       loading.classList.add("off");
       t0 = performance.now(); curW = -1;
     })
@@ -479,6 +513,8 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
       for (const [k, v] of Object.entries(h)) {
         if (v === undefined) continue;
         headerQueue[k] = v;
+        // the session of a real trace is its dyad, not the card's synthetic run name
+        if (k === "run" && data?.real) continue;
         const target = root.querySelector(`[data-h="${k}"]`);
         if (target) target.innerHTML = v;
       }

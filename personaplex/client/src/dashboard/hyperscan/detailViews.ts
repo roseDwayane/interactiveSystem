@@ -1,8 +1,9 @@
 /* What each detail page of the HYPERSCANNING dashboard says, as text. A page is a row of blocks,
    and every block ends with where its numbers come from: REAL results (a run, how many samples,
-   how they were split) or the SYNTH trace that the dashboard replays. The two never share a block.
+   how they were split) or the trace that the dashboard replays, which is SYNTH or a REAL dyad.
+   A block of the replay and a block of the packed results never share their numbers.
    Nothing here touches the page, so the tests can read the markup as it is. */
-import { CHANNELS, CLASS_COLORS, CLASS_SHORT, type HyperscanData } from "./data";
+import { CLASS_COLORS, CLASS_SHORT, channelsOf, type HyperscanData } from "./data";
 import { CELLS, type CellId } from "./cells";
 import { bars, count, esc, figures, fixed, lines, pct, signed, table } from "./charts";
 import { hasDetails, type Details, type DetailsState, type SectionName, type Source } from "./details";
@@ -53,10 +54,14 @@ export function realSource(source: Source): string {
   return `<footer class="d-src" data-kind="real"><b>${esc(parts.join(" · "))}</b><span>${esc(files)}</span></footer>`;
 }
 
-/** The replayed trace: its source name, and which window when the block shows one. */
-export function synthSource(trace: HyperscanData, window?: number): string {
-  const parts = [trace.source.toUpperCase(), "REPLAYED TRACE", window === undefined ? `${count(trace.n)} WINDOWS` : `WINDOW ${window + 1} OF ${count(trace.n)}`, "FUSION MATH REAL"];
-  return `<footer class="d-src" data-kind="synth"><b>${esc(parts.join(" · "))}</b><span>public/data/hyperscan.json</span></footer>`;
+/** The replayed trace: synthetic, or a real dyad with its split; and which window when the block shows one. */
+export function replaySource(trace: HyperscanData, window?: number): string {
+  const windows = window === undefined ? `${count(trace.n)} WINDOWS` : `WINDOW ${window + 1} OF ${count(trace.n)}`;
+  const real = trace.real;
+  const parts = real
+    ? ["REAL", "REPLAYED TRACE", `PAIR ${real.pair}`, windows, `${real.split.toUpperCase()} SPLIT`]
+    : [trace.source.toUpperCase(), "REPLAYED TRACE", windows, "FUSION MATH REAL"];
+  return `<footer class="d-src" data-kind="${real ? "real" : "synth"}"><b>${esc(parts.join(" · "))}</b><span>${esc(trace.file)}</span></footer>`;
 }
 
 export const block = (title: string, body: string, source: string, cls = "") =>
@@ -82,10 +87,17 @@ const mark = (predicted: number, truth: number) => (predicted === truth ? "✓" 
 
 const viewPage: View = ({ trace: d, window: w }) => {
   const truth = d.labels[w], name = (i: number) => d.classes[i].toUpperCase();
-  const src = synthSource(d, w);
+  const src = replaySource(d, w);
+  const where = d.real && d.windowTrial
+    ? figures([
+      { label: "TRIAL", text: String(d.real.trials[d.windowTrial[w]]) },
+      { label: "WINDOW IN THE TRIAL", text: `${d.windowTrial.slice(0, w + 1).filter((t) => t === d.windowTrial![w]).length} OF ${d.windowTrial.filter((t) => t === d.windowTrial![w]).length}` },
+      { label: "VALIDATION SAMPLE", text: String(d.real.sampleIds[w]) },
+    ])
+    : "";
   const said = (key: "img" | "eeg" | "fused") => `${name(d.pred[key][w])} ${mark(d.pred[key][w], truth)}`;
   const hi = d.H.img[w], he = d.H.eeg[w];
-  const verdict = figures([
+  const verdict = where + figures([
     { label: "TRUTH", text: name(truth) }, { label: "GAZE SAID", text: said("img"), cls: "g" },
     { label: "EEG SAID", text: said("eeg"), cls: "c" }, { label: "FUSED SAID", text: said("fused"), cls: "f" },
   ]);
@@ -97,7 +109,8 @@ const viewPage: View = ({ trace: d, window: w }) => {
   ]) + figures([{ label: "ΔH · EEG − GAZE", text: signed(he - hi, 4) }, { label: "H MAX", text: f4(d.params.max_entropy) }]);
   const rules = table(["RULE", "FIRING", "α IF IT FIRED ALONE"], d.firing[w].map((v, i) => [RULE_NAMES[i], { text: f4(v), shade: v }, f4(d.params.consequents[i])]))
     + figures([{ label: "α · GAZE WEIGHT", text: f4(d.alpha[w]), cls: "f" }, { label: d.alpha[w] >= 0.5 ? "TRUSTING GAZE" : "TRUSTING EEG", text: pct(d.alpha[w] >= 0.5 ? d.alpha[w] : 1 - d.alpha[w], 0) }]);
-  const ibs = bars(d.ibs[w].map((r, i) => ({ label: CHANNELS[i] ?? `CH ${i + 1}`, value: Math.abs(r), text: signed(r, 4), color: "var(--cyan)" })), 1);
+  const channels = channelsOf(d);
+  const ibs = bars(d.ibs[w].map((r, i) => ({ label: channels[i] ?? `CH ${i + 1}`, value: Math.abs(r), text: signed(r, 4), color: "var(--cyan)" })), 1);
   return block("VERDICT", verdict, src) + block("PROBABILITIES", probabilities, src) + block("ENTROPY → MEMBERSHIP", entropy, src)
     + block("RULES → α", rules, src) + block("INTER-BRAIN r · PER CHANNEL", ibs, src);
 };
@@ -118,7 +131,7 @@ const eventsPage: View = ({ trace: d }) => {
   const list = `<ol class="d-events">${d.events.map((e) =>
     `<li><button type="button" class="${e.kind === "recovered" ? "rec" : "ph"}" data-jump="${e.w}"><span class="w">W ${String(e.w + 1).padStart(3, "0")}</span>`
     + `<span class="t">${esc(eventText(d, e.w, e.kind, e.to))}</span><span class="a">α ${fixed(d.alpha[e.w])}</span></button></li>`).join("")}</ol>`;
-  return block("ALL EVENTS OF THE REPLAY", head + list, synthSource(d), "wide");
+  return block("ALL EVENTS OF THE REPLAY", head + list, replaySource(d), "wide");
 };
 
 const TL = { w: 1500, h: 260, top: 14, bottom: 22 };
@@ -145,7 +158,7 @@ const timelinePage: View = (ctx) => {
       { label: "RANGE", text: `${fixed(s.alpha.min)} – ${fixed(s.alpha.max)}` }, { label: "r(ΔH, α)", text: fixed(s.correlation.pearson) },
     ]) + lines([{ name: "SAMPLES PER BIN OF α", color: "var(--violet)", x: s.alpha.histogram.counts.map((_, i) => (s.alpha.histogram.edges[i] + s.alpha.histogram.edges[i + 1]) / 2), y: s.alpha.histogram.counts }],
       "α", "SAMPLES", { x: [0, 1] }, (v) => (Number.isInteger(v) ? count(v) : fixed(v))), realSource(s.source)));
-  return block("α IN THE REPLAY · PICK A POINT TO GO THERE", svg + replay, synthSource(d), "wide") + real;
+  return block("α IN THE REPLAY · PICK A POINT TO GO THERE", svg + replay, replaySource(d), "wide") + real;
 };
 
 export const TRACE_VIEWS: Partial<Record<CellId, View>> = { view: viewPage, events: eventsPage, timeline: timelinePage };

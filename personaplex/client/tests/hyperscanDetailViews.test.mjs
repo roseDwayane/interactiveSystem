@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { CELLS } from "../src/dashboard/hyperscan/cells";
-import { FIRST_PICKS, PACK_COMMAND, block, eventText, realSource, renderDetail as render, synthSource, titleOf, withResults } from "../src/dashboard/hyperscan/detailViews";
+import { FIRST_PICKS, PACK_COMMAND, block, eventText, realSource, renderDetail as render, replaySource, titleOf, withResults } from "../src/dashboard/hyperscan/detailViews";
 import { VIEWS } from "../src/dashboard/hyperscan/pages";
 
 /** A page as the dashboard shows it, unless a test gives its own views. */
@@ -11,7 +11,7 @@ const renderDetail = (id, ctx, views = VIEWS) => render(id, ctx, views);
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const details = json("../e2e/fixtures/hyperscan_details.json");
-const trace = { ...json("../public/data/hyperscan.json"), gazeU8: new Uint8Array(0), eegI8: new Int8Array(0) };
+const trace = { ...json("../public/data/hyperscan.json"), file: "public/data/hyperscan.json", gazeU8: new Uint8Array(0), eegI8: new Int8Array(0) };
 const context = (state = details, window = 0) => ({ trace, window, results: state, picks: FIRST_PICKS });
 const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -53,9 +53,9 @@ describe("where a block's numbers come from", () => {
   });
 
   test("the replayed trace is named as what it is", () => {
-    expect(text(synthSource(trace))).toBe("SYNTH · REPLAYED TRACE · 240 WINDOWS · FUSION MATH REAL public/data/hyperscan.json");
-    expect(text(synthSource(trace, 16))).toBe("SYNTH · REPLAYED TRACE · WINDOW 17 OF 240 · FUSION MATH REAL public/data/hyperscan.json");
-    expect(synthSource(trace)).toContain('data-kind="synth"');
+    expect(text(replaySource(trace))).toBe("SYNTH · REPLAYED TRACE · 240 WINDOWS · FUSION MATH REAL public/data/hyperscan.json");
+    expect(text(replaySource(trace, 16))).toBe("SYNTH · REPLAYED TRACE · WINDOW 17 OF 240 · FUSION MATH REAL public/data/hyperscan.json");
+    expect(replaySource(trace)).toContain('data-kind="synth"');
   });
 
   test("a block ends with its source", () => {
@@ -192,4 +192,31 @@ describe("α · FUSION WEIGHT OVER TIME", () => {
 test("the three pages of the replay are the ones the dashboard shows", () => {
   expect(Object.keys(VIEWS)).toEqual(expect.arrayContaining(["view", "events", "timeline"]));
   for (const id of ["view", "events", "timeline"]) expect(renderDetail(id, context()), id).toContain('<section class="d-block');
+});
+
+/* ---- Phase B: a real trace is replayed ---- */
+
+describe("when the replay is a real trace", () => {
+  const real = { ...json("../e2e/fixtures/hyperscan_real.json"), file: "public/data/hyperscan_real.json", gazeU8: new Uint8Array(0), eegI8: new Int8Array(0) };
+  const realContext = (w = 0) => ({ trace: real, window: w, results: details, picks: FIRST_PICKS });
+
+  test("its blocks are REAL, and name the dyad, the split and the file", () => {
+    expect(text(replaySource(real))).toBe("REAL · REPLAYED TRACE · PAIR 99 · 12 WINDOWS · SAMPLE-LEVEL SPLIT public/data/hyperscan_real.json");
+    expect(text(replaySource(real, 5))).toBe("REAL · REPLAYED TRACE · PAIR 99 · WINDOW 6 OF 12 · SAMPLE-LEVEL SPLIT public/data/hyperscan_real.json");
+    expect(replaySource(real)).toContain('data-kind="real"');
+    expect(sources(renderDetail("view", realContext(5)))).toEqual(Array.from({ length: 5 }, () => "real: REAL · REPLAYED TRACE · PAIR 99 · WINDOW 6 OF 12 · SAMPLE-LEVEL SPLIT"));
+  });
+
+  test("THIS WINDOW says which trial and validation sample the window is", () => {
+    // window 5 is the second of the four windows of trial 21, and validation sample 105
+    expect(text(renderDetail("view", realContext(5)))).toContain("21 TRIAL 2 OF 4 WINDOW IN THE TRIAL 105 VALIDATION SAMPLE");
+    expect(text(renderDetail("view", realContext(8)))).toContain("33 TRIAL 1 OF 4 WINDOW IN THE TRIAL 108 VALIDATION SAMPLE");
+    expect(text(renderDetail("view", context(details, 5)))).not.toContain("VALIDATION SAMPLE");
+  });
+
+  test("THIS WINDOW lists all 32 channels by name", () => {
+    const shown = text(renderDetail("view", realContext(8)));
+    for (const name of ["FP1", "FZ", "TP10", "FP2"]) expect(shown).toContain(`${name} `);
+    expect(renderDetail("view", realContext(8)).match(/<span>[A-Z0-9]+<\/span><i style="--p:/g).length).toBe(32);
+  });
 });

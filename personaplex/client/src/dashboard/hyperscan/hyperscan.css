@@ -73,9 +73,9 @@
 #dash .hs .hbar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p, 0%); background: var(--c, var(--pink)); transition: width .12s linear; }
 
 #dash .hs .eeg { display: block; width: 100%; height: 150px; margin-top: 8px; border: 1px solid var(--line2); border-radius: 4px; background: #08041a; }
-#dash .hs .ibs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 8px; }
+#dash .hs .ibs { display: grid; grid-template-columns: repeat(var(--cols, 8), 1fr); gap: 6px 3px; margin-top: 8px; }
 #dash .hs .ibs div { text-align: center; font-size: 7px; letter-spacing: .12em; color: var(--dim2); }
-#dash .hs .ibs i { display: block; height: 22px; margin-bottom: 3px; background: var(--line2); position: relative; border-radius: 1px; }
+#dash .hs .ibs i { display: block; height: calc(22px * 8 / var(--cols, 8)); margin-bottom: 3px; background: var(--line2); position: relative; border-radius: 1px; }
 #dash .hs .ibs i::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--h, 0%); background: var(--cyan); opacity: .85; transition: height .12s linear; }
 #dash .hs .ibs div.hi { color: var(--cyan); }
 
@@ -236,3 +236,9 @@
 #dash .hs .d-timeline .hit { fill: transparent; cursor: pointer; }
 #dash .hs .d-timeline .hit:hover { fill: rgba(232,225,247,.16); }
 #dash .hs .d-block p.d-uniform { margin: 18px 0; font: 500 12px var(--mono); letter-spacing: .16em; color: var(--amber); }
+#dash .hs.gaze-image .hm { aspect-ratio: auto; height: auto; }
+#dash .hs.gaze-image .hm canvas { height: auto; aspect-ratio: 16 / 9; image-rendering: auto; }
+#dash .hs.gaze-image .hm .grid, #dash .hs.gaze-image .hm .hot { display: none; }
+/* 32 channels: two rows of bars, so the scope gives up the height they take */
+#dash .hs.many-ch .eeg { height: 126px; }
+#dash .hs.many-ch .ibs { gap: 3px 3px; margin-top: 6px; }
