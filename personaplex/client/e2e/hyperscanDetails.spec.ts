@@ -601,3 +601,73 @@ test("without the packed results each of the nine pages says so once, and shows 
   }
   expect(errors).toEqual([]);
 });
+
+/* ---- Story H4: the two encoders ---- */
+
+const lastCell = (page: Page) => page.locator("#dash .d-heat rect").last().locator("title");
+const pick = (page: Page, what: string) => page.locator(`#dash .d-picks button[data-pick="${what}"]`);
+
+test("GAZE ENCODER says that it is another evaluation, and shows it with its own sources", async ({ page, context }) => {
+  const { errors } = await openHyperscan(page, context);
+  await cell(page, "gaze").click();
+  await expectOpen(page, "gaze", "I · GAZE ENCODER");
+  const models = oneLine(await blockText(page, "NINE WAYS TO JOIN THE TWO GAZE MAPS"));
+  expect(models).toContain("Evaluated on 12 samples from 2 pairs.");
+  expect(models).toContain("This is not the GAZE ONLY figure of the fusion run, which was measured on other samples.");
+  expect(models).toContain("EARLY (CONCAT) 75.0 % 72.0 % 73.0 % 72.5 %");
+  await expect(page.locator("#dash .d-table td.best")).toHaveText("EARLY (CONCAT)");
+  expect(oneLine(await blockText(page, "ACCURACY · BY PAIR"))).toContain("PAIR 91 85.7 % · 6 / 7 PAIR 92 60.0 % · 3 / 5");
+  await expect(page.locator("#dash .d-chart .dots circle")).toHaveCount(12);
+  await expect(page.locator("#dash .d-src b")).toHaveText([
+    ...Array.from({ length: 5 }, () => "REAL · GAZE_EARLYFUSION/CONCAT · N 12 · 2 PAIRS"), "REAL · ENTROPY_ANALYSIS · N 90",
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("EEG ENCODER draws the synchrony matrix that is picked, with the mouse or the keys, and keeps the pick", async ({ page, context }) => {
+  const { errors } = await openHyperscan(page, context);
+  await cell(page, "eeg").click();
+  await expectOpen(page, "eeg", "II · EEG ENCODER");
+  await expect(page.locator("#dash .d-heat rect")).toHaveCount(9);
+  await expect(lastCell(page)).toHaveText("A Cz · B Cz · 0.107000");
+  await expect(page.locator('#dash .d-picks button[aria-pressed="true"]')).toHaveText(["SINGLE", "ALPHA", "PLV"]);
+
+  await pick(page, "ibsMeasure:Phase_Diff").click();
+  await pick(page, "ibsBand:gamma").click();
+  await pick(page, "ibsClass:2").click();
+  await expect(lastCell(page)).toHaveText("A Cz · B Cz · 0.212500");
+  await expect(page.locator('#dash .d-picks button[aria-pressed="true"]')).toHaveText(["COOPERATION", "GAMMA", "PHASE DIFF"]);
+  expect(oneLine(await blockText(page, "PHASE DIFF · MEAN OVER ALL PAIRS OF CHANNELS"))).toContain("BROADBAND 0.142500 0.152500 0.162500");
+  await expectOpen(page, "eeg", "II · EEG ENCODER");
+
+  // with the keyboard: Enter on a pick belongs to the page, and the shell is not told
+  const before = (await nexusState(page)).lastCommand;
+  await pick(page, "ibsMeasure:Coherence").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#dash .d-uniform")).toHaveText("EVERY PAIR OF CHANNELS HAS THE SAME VALUE, 0.131500 · THERE IS NO PATTERN TO DRAW");
+  await expect(page.locator("#dash .d-heat")).toHaveCount(0);
+  expect((await nexusState(page)).lastCommand).toEqual(before);
+
+  // the pick is still there after the page was closed, and after another page
+  await page.keyboard.press("Escape");
+  await cell(page, "gaze").click();
+  await page.keyboard.press("ArrowRight");
+  await expectOpen(page, "eeg", "II · EEG ENCODER");
+  await expect(page.locator('#dash .d-picks button[aria-pressed="true"]')).toHaveText(["COOPERATION", "GAMMA", "COHERENCE"]);
+
+  await expect(page.locator("#dash .d-src b")).toHaveText([
+    "REAL · DUALEEG/OLD_EEG · N 30 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 30 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 30 · SAMPLE-LEVEL SPLIT",
+    "REAL · DUALEEG/OLD_EEG · N ≤ 5 · SAMPLE-LEVEL SPLIT", "REAL · ENTROPY_ANALYSIS · N 6",
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("without the packed results the two encoder pages say so", async ({ page, context }) => {
+  await openHyperscan(page, context, ABSENT);
+  for (const id of ["gaze", "eeg"]) {
+    await cell(page, id).click();
+    await expect(page.locator("#dash .d-block")).toHaveCount(1);
+    await expect(page.locator("#dash .d-wait")).toHaveText("DETAIL DATA MISSING · run node tools/pack_hyperscan_details.mjs");
+    await page.keyboard.press("Escape");
+  }
+});

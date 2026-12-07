@@ -235,3 +235,4 @@
 #dash .hs .d-timeline .head { stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 #dash .hs .d-timeline .hit { fill: transparent; cursor: pointer; }
 #dash .hs .d-timeline .hit:hover { fill: rgba(232,225,247,.16); }
+#dash .hs .d-block p.d-uniform { margin: 18px 0; font: 500 12px var(--mono); letter-spacing: .16em; color: var(--amber); }
