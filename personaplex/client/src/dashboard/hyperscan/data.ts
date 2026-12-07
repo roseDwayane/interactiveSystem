@@ -50,6 +50,9 @@ export const eegFrame = (d: HyperscanData, w: number, player: 0 | 1, ch: number)
   return d.eegI8.subarray(o, o + L);
 };
 
+/** The eight channels of the replayed trace, in the order of its arrays. */
+export const CHANNELS = ["FP1", "FP2", "F3", "F4", "C3", "C4", "P3", "P4"];
+
 /* Single · Competition · Cooperation (distinct from the modality colours pink / cyan / violet) */
 export const CLASS_COLORS = ["#5d9dff", "#ffb347", "#59e0a8"];
 export const CLASS_SHORT = ["SINGLE", "COMP", "COOP"];

@@ -2,9 +2,9 @@
    and every block ends with where its numbers come from: REAL results (a run, how many samples,
    how they were split) or the SYNTH trace that the dashboard replays. The two never share a block.
    Nothing here touches the page, so the tests can read the markup as it is. */
-import type { HyperscanData } from "./data";
+import { CHANNELS, CLASS_COLORS, CLASS_SHORT, type HyperscanData } from "./data";
 import { CELLS, type CellId } from "./cells";
-import { count, esc } from "./charts";
+import { bars, count, esc, figures, fixed, lines, pct, signed, table } from "./charts";
 import { hasDetails, type Details, type DetailsState, type SectionName, type Source } from "./details";
 
 export const PACK_COMMAND = "node tools/pack_hyperscan_details.mjs";
@@ -69,13 +69,84 @@ export function withResults<K extends SectionName>(ctx: ViewContext, name: K, re
   return `<section class="d-block d-wait" data-state="${ctx.results === "idle" ? "loading" : ctx.results}"><p>${esc(WAITING[ctx.results])}</p></section>`;
 }
 
-/* ---------- the pages ---------- */
+/* ---------- the three pages that the replayed trace fills ---------- */
 
-/** Filled by the stories that follow: until then a page says only what its cell is. */
-export const VIEWS: Partial<Record<CellId, View>> = {};
+const f4 = (x: number) => x.toFixed(4);
+const mark = (predicted: number, truth: number) => (predicted === truth ? "✓" : "✗");
 
-/** The whole body of one detail page. */
-export function renderDetail(id: CellId, ctx: ViewContext, views: Partial<Record<CellId, View>> = VIEWS): string {
+const viewPage: View = ({ trace: d, window: w }) => {
+  const truth = d.labels[w], name = (i: number) => d.classes[i].toUpperCase();
+  const src = synthSource(d, w);
+  const said = (key: "img" | "eeg" | "fused") => `${name(d.pred[key][w])} ${mark(d.pred[key][w], truth)}`;
+  const hi = d.H.img[w], he = d.H.eeg[w];
+  const verdict = figures([
+    { label: "TRUTH", text: name(truth) }, { label: "GAZE SAID", text: said("img"), cls: "g" },
+    { label: "EEG SAID", text: said("eeg"), cls: "c" }, { label: "FUSED SAID", text: said("fused"), cls: "f" },
+  ]);
+  const probabilities = table(["", ...d.classes.map((c) => c.toUpperCase())], (["img", "eeg", "fused"] as const).map((key) =>
+    [{ img: "GAZE", eeg: "EEG", fused: "FUSED" }[key], ...d.prob[key][w].map((p) => ({ text: f4(p), shade: p }))]));
+  const entropy = table(["", "H", "μ RELIABLE", "μ UNRELIABLE"], [
+    ["GAZE", f4(hi), f4(d.mu.img_rel[w]), f4(d.mu.img_unrel[w])],
+    ["EEG", f4(he), f4(d.mu.eeg_rel[w]), f4(d.mu.eeg_unrel[w])],
+  ]) + figures([{ label: "ΔH · EEG − GAZE", text: signed(he - hi, 4) }, { label: "H MAX", text: f4(d.params.max_entropy) }]);
+  const ruleNames = ["R1 · GAZE ✓ · EEG ✗", "R2 · GAZE ✗ · EEG ✓", "R3 · BOTH ✓", "R4 · BOTH ✗"];
+  const rules = table(["RULE", "FIRING", "β"], d.firing[w].map((v, i) => [ruleNames[i], { text: f4(v), shade: v }, f4(d.params.consequents[i])]))
+    + figures([{ label: "α · GAZE WEIGHT", text: f4(d.alpha[w]), cls: "f" }, { label: d.alpha[w] >= 0.5 ? "TRUSTING GAZE" : "TRUSTING EEG", text: pct(d.alpha[w] >= 0.5 ? d.alpha[w] : 1 - d.alpha[w], 0) }]);
+  const ibs = bars(d.ibs[w].map((r, i) => ({ label: CHANNELS[i] ?? `CH ${i + 1}`, value: Math.abs(r), text: signed(r, 4), color: "var(--cyan)" })), 1);
+  return block("VERDICT", verdict, src) + block("PROBABILITIES", probabilities, src) + block("ENTROPY → MEMBERSHIP", entropy, src)
+    + block("RULES → α", rules, src) + block("INTER-BRAIN r · PER CHANNEL", ibs, src);
+};
+
+/** One line for an event, as the log on the page writes it. */
+export function eventText(d: HyperscanData, w: number, kind: "phase" | "recovered", to?: number): string {
+  const truth = d.labels[w];
+  if (kind === "phase") return `PHASE → ${d.classes[to ?? truth].toUpperCase()}`;
+  return `GAZE ${mark(d.pred.img[w], truth)} · EEG ${mark(d.pred.eeg[w], truth)} → FUSED ${mark(d.pred.fused[w], truth)} ${d.classes[truth].toUpperCase()}`;
+}
+
+const eventsPage: View = ({ trace: d }) => {
+  const recovered = d.events.filter((e) => e.kind === "recovered").length;
+  const head = figures([
+    { label: "EVENTS", text: count(d.events.length) }, { label: "RECOVERED BY FUSION", text: count(recovered), cls: "f" },
+    { label: "PHASE CHANGES", text: count(d.events.length - recovered) },
+  ]);
+  const list = `<ol class="d-events">${d.events.map((e) =>
+    `<li><button type="button" class="${e.kind === "recovered" ? "rec" : "ph"}" data-jump="${e.w}"><span class="w">W ${String(e.w + 1).padStart(3, "0")}</span>`
+    + `<span class="t">${esc(eventText(d, e.w, e.kind, e.to))}</span><span class="a">α ${fixed(d.alpha[e.w])}</span></button></li>`).join("")}</ol>`;
+  return block("ALL EVENTS OF THE REPLAY", head + list, synthSource(d), "wide");
+};
+
+const TL = { w: 1500, h: 260, top: 14, bottom: 22 };
+
+const timelinePage: View = (ctx) => {
+  const d = ctx.trace, n = d.n;
+  const tx = (w: number) => (w / n) * TL.w, ty = (a: number) => TL.top + (1 - a) * (TL.h - TL.top - TL.bottom);
+  const curve = d.alpha.map((a, i) => `${tx(i + 0.5).toFixed(1)},${ty(a).toFixed(1)}`).join(" ");
+  const svg = `<svg class="d-timeline" viewBox="0 0 ${TL.w} ${TL.h}" preserveAspectRatio="none">`
+    + d.runs.map(([c, s, e]) => `<rect class="band" x="${tx(s).toFixed(1)}" y="0" width="${(tx(e) - tx(s)).toFixed(1)}" height="${TL.h - TL.bottom}" fill="${CLASS_COLORS[c]}"/>`
+      + `<text x="${(tx(s) + 6).toFixed(1)}" y="${TL.h - 7}">${esc(CLASS_SHORT[c] ?? d.classes[c].toUpperCase())}</text>`).join("")
+    + `<line class="mid" x1="0" y1="${ty(0.5)}" x2="${TL.w}" y2="${ty(0.5)}"/><polyline class="al" points="${curve}"/>`
+    + d.events.filter((e) => e.kind === "recovered").map((e) => `<circle class="ev" cx="${tx(e.w + 0.5).toFixed(1)}" cy="${ty(d.alpha[e.w]).toFixed(1)}" r="3.5"/>`).join("")
+    + `<line class="head" x1="${tx(ctx.window + 0.5).toFixed(1)}" y1="0" x2="${tx(ctx.window + 0.5).toFixed(1)}" y2="${TL.h - TL.bottom}"/>`
+    + d.alpha.map((a, w) => `<rect class="hit" data-jump="${w}" x="${tx(w).toFixed(1)}" y="0" width="${(TL.w / n).toFixed(2)}" height="${TL.h - TL.bottom}"><title>${esc(`WINDOW ${w + 1} · α ${fixed(a)}`)}</title></rect>`).join("")
+    + "</svg>";
+  const replay = figures([
+    { label: "MEAN α", text: fixed(d.alpha.reduce((a, b) => a + b, 0) / n, 3) }, { label: "STD", text: fixed(d.summary.alpha_std, 3) },
+    { label: "RANGE", text: `${fixed(d.summary.alpha_min)} – ${fixed(d.summary.alpha_max)}` }, { label: "r(ΔH, α)", text: fixed(d.summary.corr_dh_alpha) },
+  ]);
+  const real = withResults(ctx, "defuzzify", (s) => block("α OVER THE REAL VALIDATION SAMPLES",
+    figures([
+      { label: "MEAN α", text: fixed(s.alpha.mean, 3) }, { label: "STD", text: fixed(s.alpha.std, 3) },
+      { label: "RANGE", text: `${fixed(s.alpha.min)} – ${fixed(s.alpha.max)}` }, { label: "r(ΔH, α)", text: fixed(s.correlation.pearson) },
+    ]) + lines([{ name: "SAMPLES PER BIN OF α", color: "var(--violet)", x: s.alpha.histogram.counts.map((_, i) => (s.alpha.histogram.edges[i] + s.alpha.histogram.edges[i + 1]) / 2), y: s.alpha.histogram.counts }],
+      "α", "SAMPLES", { x: [0, 1] }, (v) => (Number.isInteger(v) ? count(v) : fixed(v))), realSource(s.source)));
+  return block("α IN THE REPLAY · PICK A POINT TO GO THERE", svg + replay, synthSource(d), "wide") + real;
+};
+
+export const TRACE_VIEWS: Partial<Record<CellId, View>> = { view: viewPage, events: eventsPage, timeline: timelinePage };
+
+/** The whole body of one detail page: what its cell is, then the blocks of its view (pages.ts). */
+export function renderDetail(id: CellId, ctx: ViewContext, views: Partial<Record<CellId, View>>): string {
   return `<p class="d-about">${esc(ABOUT[id])}</p><div class="d-grid">${views[id]?.(ctx) ?? ""}</div>`;
 }
 

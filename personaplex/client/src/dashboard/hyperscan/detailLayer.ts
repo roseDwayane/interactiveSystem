@@ -1,6 +1,6 @@
 /* The detail pages of the HYPERSCANNING dashboard, on the page: which cells open one, the mouse
    and the keys, and loading the packed results the first time a page is opened. cells.ts decides
-   when the replay stops and starts again; detailViews.ts writes what a page says.
+   when the replay stops and starts again; the views that pages.ts lists write what a page says.
 
    A page can be open while: the replay runs or is paused; the results are loading, missing or
    unreadable; the help panel or the command box is in use; the user pauses, resumes or steps with
@@ -18,6 +18,7 @@ import {
 import type { HyperscanData } from "./data";
 import { FIRST_PICKS, renderDetail, titleOf, type Picks } from "./detailViews";
 import { hasDetails, readDetails, type DetailsState } from "./details";
+import { VIEWS } from "./pages";
 
 export const DETAILS_URL = "/data/hyperscan_details.json";
 
@@ -112,7 +113,7 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
      are unreadable from then on, for every page; nothing a page does may stop the replay. */
   function written(id: CellId, trace: HyperscanData): string {
     for (;;) {
-      try { return renderDetail(id, { trace, window: hooks.window(), results, picks }); } catch (error) {
+      try { return renderDetail(id, { trace, window: hooks.window(), results, picks }, VIEWS); } catch (error) {
         console.error("hyperscan detail page failed", error);
         if (!hasDetails(results)) return "";
         results = "unreadable";

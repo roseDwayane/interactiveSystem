@@ -56,7 +56,8 @@ const scale = (lo: number, hi: number, from: number, to: number): Scale => (v) =
 const frame = (xLabel: string, yLabel: string, ticks: { x: [number, string][]; y: [number, string][] }, body: string, attrs = "") =>
   `<svg class="d-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"${attrs}>`
   + `<line class="ax" x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}"/><line class="ax" x1="${L}" y1="${T}" x2="${L}" y2="${H - B}"/>`
-  + ticks.x.map(([x, text]) => `<text x="${n1(x)}" y="${H - B + 12}" text-anchor="middle">${esc(text)}</text>`).join("")
+  // a label at either end of the axis is kept inside the chart
+  + ticks.x.map(([x, text]) => `<text x="${n1(x)}" y="${H - B + 12}" text-anchor="${x <= L + 1 ? "start" : x >= W - R - 1 ? "end" : "middle"}">${esc(text)}</text>`).join("")
   + ticks.y.map(([y, text]) => `<text x="${L - 5}" y="${n1(y + 3)}" text-anchor="end">${esc(text)}</text>`).join("")
   + `<text class="lbl" x="${W - R}" y="${H - 3}" text-anchor="end">${esc(xLabel)}</text><text class="lbl" x="${L + 4}" y="${T + 8}">${esc(yLabel)}</text>`
   + body + "</svg>";

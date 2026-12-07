@@ -39,7 +39,7 @@ export const OUTER = [
   "dashboard/DashboardView.tsx", "dashboard/dashboard.ts", "dashboard/scene.ts",
   "dashboard/hyperscan/hyperscan.ts", "dashboard/hyperscan/stage.ts", "dashboard/hyperscan/data.ts",
   "dashboard/hyperscan/cells.ts", "dashboard/hyperscan/details.ts", "dashboard/hyperscan/charts.ts",
-  "dashboard/hyperscan/detailViews.ts", "dashboard/hyperscan/detailLayer.ts",
+  "dashboard/hyperscan/detailViews.ts", "dashboard/hyperscan/detailLayer.ts", "dashboard/hyperscan/pages.ts",
   "dashboard/system/systemDashboard.ts",
   "particles/ParticleHead.tsx", "particles/ParticleScene.ts", "particles/shaders.ts",
   "speaker/SpeakerEnroll.tsx", "tracking/tracker.ts",

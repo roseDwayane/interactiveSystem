@@ -402,3 +402,140 @@ test("a page stays open under the help window and while a command is typed", asy
   await expectClosed(page);
   expect(errors).toEqual([]);
 });
+
+/* ---- Story H5: the three pages that the replayed trace fills ---- */
+
+type Trace = {
+  n: number; classes: string[]; labels: number[]; alpha: number[]; events: { w: number; kind: string }[];
+  pred: { img: number[]; eeg: number[]; fused: number[] }; H: { img: number[]; eeg: number[] }; ibs: number[][];
+};
+const loadTrace = (page: Page): Promise<Trace> => page.evaluate(() => fetch("/data/hyperscan.json").then((r) => r.json()));
+const shownWindow = (page: Page) => page.locator('#dash [data-el="win"]').textContent().then((text) => Number(text) - 1);
+const blockText = (page: Page, name: string) => page.locator("#dash .d-block", { hasText: name }).innerText();
+const pad3 = (w: number) => String(w + 1).padStart(3, "0");
+const HTML_PAGE: Answer = { status: 200, body: "<!doctype html><html><body>the start page</body></html>", contentType: "text/html" };
+const CUT_SHORT: Answer = { status: 200, body: FIXTURE.slice(0, 2000), contentType: "application/json" };
+/** Right on the outside, which is all that is checked at first: every section has its source and nothing else. */
+const HOLLOW: Answer = {
+  status: 200, contentType: "application/json",
+  body: JSON.stringify({ ...JSON.parse(FIXTURE), sections: Object.fromEntries(Object.entries(JSON.parse(FIXTURE).sections as Record<string, { source: unknown }>).map(([name, { source }]) => [name, { source }])) }),
+};
+
+test("THIS WINDOW shows the values of the window on screen, and follows the replay when the user starts it again", async ({ page, context }) => {
+  await openHyperscan(page, context, ABSENT);       // this page needs none of the packed results
+  const trace = await loadTrace(page);
+  await page.keyboard.press("p");
+  await settle(page);
+  const w = await shownWindow(page);
+  await cell(page, "view").click();
+  await expectOpen(page, "view", "DYADIC SESSION · THIS WINDOW");
+  await expect(page.locator("#dash .d-block")).toHaveCount(5);
+  await expect(page.locator('#dash .d-src[data-kind="synth"] b').first()).toHaveText(`SYNTH · REPLAYED TRACE · WINDOW ${w + 1} OF 240 · FUSION MATH REAL`);
+  expect(await blockText(page, "RULES → α")).toContain(trace.alpha[w].toFixed(4));
+  expect(await blockText(page, "VERDICT")).toContain(trace.classes[trace.labels[w]].toUpperCase());
+  expect(await blockText(page, "ENTROPY → MEMBERSHIP")).toContain(trace.H.img[w].toFixed(4));
+  expect(await blockText(page, "INTER-BRAIN r")).toContain(Math.abs(trace.ibs[w][0]).toFixed(4));
+  await expect(page.locator("#dash .d-wait")).toHaveCount(0);
+
+  // the user starts the replay under the page: the page shows each window as it comes
+  await page.keyboard.press("p");
+  await expect(replay(page)).toHaveText("ROTATING");
+  await expect(page.locator('#dash .d-src[data-kind="synth"] b').first()).not.toHaveText(`SYNTH · REPLAYED TRACE · WINDOW ${w + 1} OF 240 · FUSION MATH REAL`);
+  await page.keyboard.press("p");
+  await settle(page);
+  const later = await shownWindow(page);
+  await expect(page.locator('#dash .d-src[data-kind="synth"] b').first()).toHaveText(`SYNTH · REPLAYED TRACE · WINDOW ${later + 1} OF 240 · FUSION MATH REAL`);
+  expect(await blockText(page, "RULES → α")).toContain(trace.alpha[later].toFixed(4));
+});
+
+test("EVENT LOG lists every event, and picking one closes the page and goes to its window", async ({ page, context }) => {
+  await openHyperscan(page, context, ABSENT);
+  const trace = await loadTrace(page);
+  await page.keyboard.press("p");
+  await cell(page, "events").click();
+  await expectOpen(page, "events", "IV · EVENT LOG");
+  const rows = page.locator("#dash .d-events button");
+  await expect(rows).toHaveCount(trace.events.length);
+  expect(trace.events.length).toBeGreaterThan(7);
+  expect(await rows.evaluateAll((all) => all.map((row) => Number((row as HTMLElement).dataset.jump)))).toEqual(trace.events.map((event) => event.w));
+
+  // paused before the page opened: it goes to the window and stays there
+  const third = trace.events[2];
+  await rows.nth(2).click();
+  await expectClosed(page);
+  await expect(page.locator('#dash [data-el="win"]')).toHaveText(pad3(third.w));
+  await expect(replay(page)).toHaveText("PAUSED");
+
+  // with the keyboard, and a replay that was running: it goes there and runs on
+  await page.keyboard.press("p");
+  await cell(page, "events").click();
+  const index = trace.events.findIndex((event) => event.w > 60 && event.w < 160);
+  const middle = trace.events[index];
+  await rows.nth(index).focus();
+  await page.keyboard.press("Enter");
+  await expectClosed(page);
+  await expect(replay(page)).toHaveText("ROTATING");
+  await page.keyboard.press("p");
+  await settle(page);
+  const now = await shownWindow(page);
+  expect(now).toBeGreaterThanOrEqual(middle.w);
+  expect(now).toBeLessThan(middle.w + 40);
+});
+
+test("the timeline on the dashboard only opens its page; a point on the page's curve goes to that window", async ({ page, context }) => {
+  await openHyperscan(page, context);
+  await page.keyboard.press("p");
+  await settle(page);
+  const before = await shownWindow(page);
+  // a click far along the small timeline does not move the replay
+  await cell(page, "timeline").click({ position: { x: 900, y: 40 } });
+  await expectOpen(page, "timeline", "α · FUSION WEIGHT OVER TIME");
+  expect(await shownWindow(page)).toBe(before);
+  await expect(page.locator("#dash .d-timeline rect.hit")).toHaveCount(240);
+
+  await page.locator('#dash .d-timeline rect.hit[data-jump="150"]').click();
+  await expectClosed(page);
+  await expect(page.locator('#dash [data-el="win"]')).toHaveText("151");
+  await expect(replay(page)).toHaveText("PAUSED");
+
+  // the page marks the window that is on screen
+  await cell(page, "timeline").click();
+  const x = ((150.5 / 240) * 1500).toFixed(1);
+  await expect(page.locator("#dash .d-timeline line.head")).toHaveAttribute("x1", x);
+});
+
+test("the timeline page keeps the replay and the real results apart, each with its source", async ({ page, context }) => {
+  await openHyperscan(page, context);
+  await cell(page, "timeline").click();
+  await expect(page.locator("#dash .d-src b")).toHaveText([
+    "SYNTH · REPLAYED TRACE · 240 WINDOWS · FUSION MATH REAL",
+    "REAL · MULTIMODAL_FUZZY_FUSION/FULL · N 30 · SAMPLE-LEVEL SPLIT",
+  ]);
+  // the invented results, which no real run has
+  expect(await blockText(page, "α OVER THE REAL VALIDATION SAMPLES")).toContain("0.550");
+  await expect(page.locator("#dash .d-wait")).toHaveCount(0);
+});
+
+for (const [name, answer, message] of [
+  ["absent", ABSENT, "DETAIL DATA MISSING · run node tools/pack_hyperscan_details.mjs"],
+  ["the start page of a server that answers every path", HTML_PAGE, "DETAIL DATA MISSING · run node tools/pack_hyperscan_details.mjs"],
+  ["cut short", CUT_SHORT, "DETAIL DATA UNREADABLE · run node tools/pack_hyperscan_details.mjs again"],
+  ["right on the outside only", HOLLOW, "DETAIL DATA UNREADABLE · run node tools/pack_hyperscan_details.mjs again"],
+] as const) {
+  test(`when the packed results are ${name}, the page says so and still shows the replay`, async ({ page, context }) => {
+    const { errors, requests } = await openHyperscan(page, context, answer);
+    await cell(page, "timeline").click();
+    await expectOpen(page, "timeline", "α · FUSION WEIGHT OVER TIME");
+    await expect(page.locator("#dash .d-wait")).toHaveText(message);
+    await expect(page.locator("#dash .d-timeline rect.hit")).toHaveCount(240);
+    await expect(page.locator('#dash .d-src[data-kind="real"]')).toHaveCount(0);
+    await expect(page.locator("#dash .d-src b")).toHaveText(["SYNTH · REPLAYED TRACE · 240 WINDOWS · FUSION MATH REAL"]);
+    // the file is not asked for again, and the replay goes on once the page closes
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Escape");
+    await expectClosed(page);
+    await expect(replay(page)).toHaveText("ROTATING");
+    expect(requests.length).toBe(1);
+    expect(errors).toEqual([]);
+  });
+}

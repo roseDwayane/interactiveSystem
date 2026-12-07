@@ -56,8 +56,8 @@ describe("charts", () => {
     expect(tags(html, "polyline")).toBe(2);
     expect(html).toContain('class="ln dash"');
     expect(html).toContain("ONE</span>");
-    expect(html).toContain(">0.00<");
-    expect(html).toContain(">2.00<");
+    expect(html).toContain('text-anchor="start">0.00<');
+    expect(html).toContain('text-anchor="end">2.00<');
   });
 
   test("one bar for each value of each series", () => {

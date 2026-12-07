@@ -9,9 +9,8 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { headPose } from "../../nexus/pose";
-import { eegFrame, type HyperscanData } from "./data";
+import { CHANNELS, eegFrame, type HyperscanData } from "./data";
 
-export const CHANNELS = ["FP1", "FP2", "F3", "F4", "C3", "C4", "P3", "P4"];
 export type Rect = { x: number; y: number; w: number; h: number };
 export type HsStage = {
   setWindow(w: number, screenA: HTMLCanvasElement, screenB: HTMLCanvasElement): void;

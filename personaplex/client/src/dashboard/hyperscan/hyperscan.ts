@@ -4,8 +4,8 @@
    next and prev jump between events (fusion rescued a wrong modality, or the phase changed).
    Every cell opens a detail page (detailLayer.ts). While one is open, next and prev go to the
    neighbouring cell's page, and back closes it before it leaves Assistant. */
-import { CLASS_COLORS, CLASS_SHORT, eegFrame, gazeFrame, loadHyperscan, type HyperscanData, type HsEvent } from "./data";
-import { CHANNELS, createHsStage, type HsStage, type Rect } from "./stage";
+import { CHANNELS, CLASS_COLORS, CLASS_SHORT, eegFrame, gazeFrame, loadHyperscan, type HyperscanData, type HsEvent } from "./data";
+import { createHsStage, type HsStage, type Rect } from "./stage";
 import type { Dashboard } from "../types";
 import { createDetailLayer } from "./detailLayer";
 import QUOTED from "./quoted.json";
