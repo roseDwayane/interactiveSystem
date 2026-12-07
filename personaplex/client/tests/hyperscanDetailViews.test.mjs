@@ -49,7 +49,7 @@ describe("where a block's numbers come from", () => {
   });
 
   test("a large count is grouped, and a short list of files is shown whole", () => {
-    expect(text(realSource({ kind: "real", run: "a/b", split: null, n: 4465, files: ["one.csv"] }))).toBe("REAL · A/B · N 4 465 one.csv");
+    expect(text(realSource({ kind: "real", run: "a/b", split: null, n: 1234, files: ["one.csv"] }))).toBe("REAL · A/B · N 1 234 one.csv");
   });
 
   test("the replayed trace is named as what it is", () => {

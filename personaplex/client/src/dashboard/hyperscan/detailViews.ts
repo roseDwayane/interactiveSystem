@@ -43,7 +43,7 @@ const ABOUT: Record<CellId, string> = {
 
 const FILES_SHOWN = 4;
 
-/** "REAL · run · N 4 465 · SAMPLE-LEVEL SPLIT", then the files. */
+/** "REAL · run · N 1 234 · SAMPLE-LEVEL SPLIT", then the files. */
 export function realSource(source: Source): string {
   const parts = ["REAL", source.run.toUpperCase(), `N ${source.atMost ? "≤ " : ""}${count(source.n)}`];
   if (source.pairs !== undefined) parts.push(`${count(source.pairs)} PAIRS`);

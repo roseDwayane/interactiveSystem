@@ -6,8 +6,8 @@ const tags = (html: string, tag: string) => html.match(new RegExp(`<${tag}[ >]`,
 const EVIL = '<img src=x onerror="alert(1)">&\'';
 
 test("numbers are written one way everywhere", () => {
-  expect([pct(0.948488), pct(0.5, 0), pct(1)]).toEqual(["94.8 %", "50 %", "100.0 %"]);
-  expect([count(4465), count(30), count(1276), count(1234567), count(0)]).toEqual(["4 465", "30", "1 276", "1 234 567", "0"]);
+  expect([pct(0.123456), pct(0.5, 0), pct(1)]).toEqual(["12.3 %", "50 %", "100.0 %"]);
+  expect([count(1234), count(30), count(5678), count(1234567), count(0)]).toEqual(["1 234", "30", "5 678", "1 234 567", "0"]);
   expect([signed(0.0213), signed(-0.5), signed(0), signed(0.68, 4)]).toEqual(["+0.02", "−0.50", "+0.00", "+0.6800"]);
   expect([fixed(0.5721), fixed(0.5721, 3)]).toEqual(["0.57", "0.572"]);
   expect([tiny(0.0000405), tiny(0.25), tiny(0), tiny(-0.0002)]).toEqual(["4.05e-5", "0.2500", "0.0000", "-2.00e-4"]);

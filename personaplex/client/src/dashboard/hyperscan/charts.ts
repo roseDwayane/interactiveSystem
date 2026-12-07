@@ -6,7 +6,7 @@ export const esc = (text: unknown) => String(text).replace(/[&<>"']/g, (c) => `&
 export const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)} %`;
 export const fixed = (x: number, digits = 2) => x.toFixed(digits);
 export const signed = (x: number, digits = 2) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(digits)}`;
-/** 4465 → "4 465" */
+/** 1234 → "1 234" */
 export const count = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, " ");
 /** Small numbers keep their meaning: 0.0000405 → "4.05e-5" */
 export const tiny = (x: number) => (x !== 0 && Math.abs(x) < 0.001 ? x.toExponential(2) : x.toFixed(4));
