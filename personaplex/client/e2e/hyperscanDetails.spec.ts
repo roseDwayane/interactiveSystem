@@ -39,14 +39,15 @@ async function typeCommand(page: Page, text: string) {
 /** A guest, after START, with HYPERSCANNING open and running. Before START the home page's card lies
     over the middle of every dashboard and takes the mouse. `requests` counts how often the results
     were asked for. */
-async function openHyperscan(page: Page, context: BrowserContext, answer: Answer = PACKED) {
+async function openHyperscan(page: Page, context: BrowserContext, answer: Answer | "fails" = PACKED) {
   const network = await blockExternal(context);
   const errors: string[] = [];
   const requests: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/data/hyperscan_details.json", async (route) => {
     requests.push(route.request().url());
-    await route.fulfill({ status: answer.status, body: answer.body, contentType: answer.contentType });
+    if (answer === "fails") await route.abort("connectionreset");
+    else await route.fulfill({ status: answer.status, body: answer.body, contentType: answer.contentType });
   });
   await MockChat.install(page);
   const speaker = await MockSpeaker.install(page, { profiles: ["Sam"] });
@@ -66,12 +67,12 @@ async function expectOpen(page: Page, id: string, name: string) {
   await expect(detail(page)).toBeVisible();
   await expect(title(page)).toHaveText(name);
   await expect(detail(page)).toHaveAttribute("data-page", id);
-  await expect(cell(page, id)).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator('#dash [data-cell][aria-expanded="true"]')).toHaveCount(1);
+  await expect(cell(page, id)).toHaveClass(/(^| )d-open( |$)/);
+  await expect(page.locator("#dash [data-cell].d-open")).toHaveCount(1);
 }
 async function expectClosed(page: Page) {
   await expect(detail(page)).toBeHidden();
-  await expect(page.locator('#dash [data-cell][aria-expanded="true"]')).toHaveCount(0);
+  await expect(page.locator("#dash [data-cell].d-open")).toHaveCount(0);
 }
 /** The newest entries of the log. Something else may be logged a moment later, so a test looks for its entry among them. */
 const newestLog = async (page: Page) => (await nexusState(page)).log.slice(-3).map(({ k, v }) => `${k} · ${v}`);
@@ -185,9 +186,101 @@ test("→ and ← go to the neighbouring cell's page while one is open, and to t
   const shown = () => page.locator('#dash [data-el="win"]').textContent().then(Number);
   const before = await shown();
   await page.keyboard.press("ArrowRight");
-  const next = (events.find((e) => e.w > before - 1) ?? events[0]).w + 1;
-  await expect(page.locator('#dash [data-el="win"]')).toHaveText(String(next).padStart(3, "0"));
+  const next = (events.find((e) => e.w > before - 1) ?? events[0]).w;
+  await expect(page.locator('#dash [data-el="win"]')).toHaveText(String(next + 1).padStart(3, "0"));
+  await page.keyboard.press("ArrowLeft");
+  const earlier = events.filter((e) => e.w < next - 1);
+  const prev = (earlier[earlier.length - 1] ?? events[events.length - 1]).w;
+  await expect(page.locator('#dash [data-el="win"]')).toHaveText(String(prev + 1).padStart(3, "0"));
   await expectClosed(page);
+});
+
+test("stepping to another page leaves the focus in the command box", async ({ page, context }) => {
+  await openHyperscan(page, context);
+  await cell(page, "phases").click();
+  await expect(page.locator("#dash .d-page")).toBeFocused();
+  const box = page.locator("#ncmd-input");
+  await box.focus();
+  await box.fill("next");
+  await box.press("Enter");
+  await expectOpen(page, "accuracy", "ACCURACY · GAZE, EEG AND FUSED");
+  await expect(box).toBeFocused();
+  // so the next letters are typed, not taken as keys: "p" would start the replay, "a" step back
+  await page.keyboard.type("pa");
+  await expect(box).toHaveValue("pa");
+  await expectOpen(page, "accuracy", "ACCURACY · GAZE, EEG AND FUSED");
+  await expect(replay(page)).toHaveText("PAUSED");
+});
+
+test("a held key closes the page once: it neither leaves Assistant nor opens the page again", async ({ page, context }) => {
+  await openHyperscan(page, context);
+  for (const key of ["Escape", "Backspace"]) {
+    await cell(page, "gaze").click();
+    await expectOpen(page, "gaze", "I · GAZE ENCODER");
+    await page.keyboard.down(key);
+    for (let i = 0; i < 4; i++) await page.keyboard.down(key);      // the repeats of a key that stays down
+    await settle(page);
+    await expectClosed(page);
+    await expect(mode(page)).toHaveAttribute("data-mode", "assistant");
+    await page.keyboard.up(key);
+  }
+  // Enter held on ✕
+  await cell(page, "gaze").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#dash .d-close")).toBeFocused();
+  await page.keyboard.down("Enter");
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await settle(page);
+  await expectClosed(page);
+  await page.keyboard.up("Enter");
+
+  // released and pressed anew, Escape leaves as it always did
+  await page.keyboard.press("Escape");
+  await expect(mode(page)).toHaveAttribute("data-mode", "world");
+  // and a held Escape with no page open still acts each time it repeats
+  await typeCommand(page, "open hyperscanning");
+  await expect(mode(page)).toHaveAttribute("data-mode", "assistant");
+  await page.keyboard.down("Escape");
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await expect(mode(page)).toHaveAttribute("data-mode", "embodied");
+});
+
+test("a hidden dashboard opens nothing and takes no key", async ({ page, context }) => {
+  const { requests } = await openHyperscan(page, context);
+  // the cell keeps the focus when its page closes; leaving Assistant gives the focus up
+  await cell(page, "rules").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(cell(page, "rules")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(mode(page)).toHaveAttribute("data-mode", "world");
+  expect(await page.evaluate(() => document.activeElement?.closest("#dash") === null)).toBe(true);
+
+  // Enter in World is the shell's: it opens the card in front, and no page
+  await page.keyboard.press("Enter");
+  expect((await nexusState(page)).lastCommand).toMatchObject({ source: "key", ok: true });
+  expect((await nexusState(page)).lastCommand!.text).toMatch(/^Enter → /);
+  await expect(mode(page)).toHaveAttribute("data-mode", "assistant");
+  await expectClosed(page);
+  await expect(replay(page)).toHaveText("ROTATING");
+  expect(requests.length).toBe(1);
+});
+
+test("the cell that has the focus is outlined, and so is ✕", async ({ page, context }) => {
+  await openHyperscan(page, context);
+  const outline = (selector: string) => page.locator(selector).evaluate((element) => getComputedStyle(element).outlineColor);
+  const idle = await outline('#dash [data-cell="eeg"]');
+  await cell(page, "phases").focus();
+  await page.keyboard.press("Tab");            // focus that came from the keyboard
+  await expect(cell(page, "accuracy")).toBeFocused();
+  await expect.poll(() => outline('#dash [data-cell="accuracy"]')).toBe("rgb(232, 225, 247)");
+  expect(idle).not.toBe("rgb(232, 225, 247)");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#dash .d-close")).toBeFocused();
+  expect(await page.locator("#dash .d-close").evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
 });
 
 test("Tab reaches the fourteen cells in the order of the page, and Enter or Space opens the one with the focus", async ({ page, context }) => {
@@ -235,8 +328,9 @@ test("the results are asked for once, when the first page opens", async ({ page,
   expect(requests.length).toBe(1);
 });
 
-test("without the packed results every page still opens and the replay is not disturbed", async ({ page, context }) => {
-  const { errors, requests } = await openHyperscan(page, context, ABSENT);
+for (const [name, answer] of [["are absent", ABSENT], ["cannot be fetched", "fails"]] as const) {
+  test(`when the packed results ${name}, every page still opens and the replay is not disturbed`, async ({ page, context }) => {
+  const { errors, requests } = await openHyperscan(page, context, answer);
   for (const [id, name] of [CELLS[1], CELLS[8], CELLS[10]]) {
     await cell(page, id).click();
     await expectOpen(page, id, name);
@@ -249,11 +343,13 @@ test("without the packed results every page still opens and the replay is not di
   await expect(page.locator('#dash [data-el="win"]')).not.toHaveText(first!);
   expect(errors).toEqual([]);
 });
+}
 
 test("nothing else on the page opens a detail, and a page is gone after leaving and returning", async ({ page, context }) => {
   await openHyperscan(page, context);
-  // the ticker and the title are not cells
-  await page.locator("#dash .hs footer .ticker").click({ force: true });
+  // the ticker, the slogan and the title are not cells
+  await page.locator("#dash .hs footer .ticker .track").dispatchEvent("click");
+  await page.locator("#dash .hs footer .slogan").dispatchEvent("click");
   await page.locator('#dash [data-h="title"]').click();
   await expectClosed(page);
   await expect(replay(page)).toHaveText("ROTATING");

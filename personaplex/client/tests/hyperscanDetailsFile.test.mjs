@@ -43,6 +43,10 @@ describe("reading the file", () => {
     ["a source without a run", changed((d) => { delete d.sections.rules.source.run; })],
     ["a source whose count is not a whole number", changed((d) => { d.sections.rules.source.n = "30"; })],
     ["a source that is not real", changed((d) => { d.sections.rules.source.kind = "synth"; })],
+    ["a split that is not text", changed((d) => { d.sections.rules.source.split = 5; })],
+    ["a number of pairs that is not whole", changed((d) => { d.sections.gaze.source.pairs = "2"; })],
+    ["a file name that is not text", changed((d) => { d.sections.gaze.source.files = [1]; })],
+    ["a class that is not text", changed((d) => { d.classes = ["Single", 2, "Cooperation"]; })],
   ])("%s is unreadable", (_name, body) => {
     expect(readDetails(body)).toBe("unreadable");
   });

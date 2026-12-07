@@ -161,6 +161,7 @@
 #dash .hs .detail { position: absolute; inset: 0; z-index: 3; display: grid; place-items: start center; padding-top: 72px; }
 #dash .hs .detail[hidden] { display: none; }
 #dash .hs .d-back { position: absolute; inset: 0; background: rgba(5,2,13,.78); cursor: pointer; }
+#dash .hs .d-page:focus:not(:focus-visible) { outline: 0; }
 #dash .hs .d-page { position: relative; width: 1660px; height: 868px; display: grid; grid-template-rows: auto minmax(0, 1fr);
   background: #0b0520; border: 1px solid var(--line); border-radius: 14px; outline: 0;
   box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 0 60px rgba(120,60,255,.25); }
@@ -168,7 +169,8 @@
 #dash .hs .d-index { font-size: 12px; letter-spacing: .24em; color: var(--pink); }
 #dash .hs .d-page h2 { margin: 0; font: 600 22px/1.1 var(--sans); letter-spacing: .14em; color: var(--ink); }
 #dash .hs .d-close { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: 500 15px var(--mono); cursor: pointer; }
-#dash .hs .d-close:hover, #dash .hs .d-close:focus-visible { border-color: var(--ink); outline: 0; }
+#dash .hs .d-close:hover { border-color: var(--ink); }
+#dash .hs .detail button:focus-visible, #dash .hs .d-page:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #dash .hs .d-body { overflow: auto; padding: 14px 22px 18px; }
 #dash .hs .d-keys { font-size: 10px; letter-spacing: .24em; color: var(--dim); }
 #dash .hs .d-about { margin: 0 0 14px; max-width: 1200px; font: 400 15px/1.5 var(--sans); letter-spacing: .02em; color: var(--ink); }
@@ -214,13 +216,13 @@
 #dash .hs .d-picks span { width: 74px; font-size: 9px; letter-spacing: .2em; color: var(--dim); }
 #dash .hs .d-picks button { padding: 4px 9px; border: 1px solid var(--line2); border-radius: 5px; background: transparent; color: var(--dim); font: 500 10px var(--mono); letter-spacing: .12em; cursor: pointer; }
 #dash .hs .d-picks button[aria-pressed="true"] { border-color: var(--violet); color: var(--ink); background: rgba(184,109,255,.16); }
-#dash .hs .d-picks button:hover, #dash .hs .d-picks button:focus-visible { border-color: var(--ink); outline: 0; }
+#dash .hs .d-picks button:hover { border-color: var(--ink); }
 
 #dash .hs .d-events { list-style: none; margin: 8px 0 0; padding: 0; columns: 3; column-gap: 18px; }
 #dash .hs .d-events li { break-inside: avoid; }
 #dash .hs .d-events button { width: 100%; display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line2);
   background: transparent; text-align: left; font: 500 11px var(--mono); letter-spacing: .1em; color: var(--dim); cursor: pointer; }
-#dash .hs .d-events button:hover, #dash .hs .d-events button:focus-visible { background: rgba(184,109,255,.14); outline: 0; }
+#dash .hs .d-events button:hover { background: rgba(184,109,255,.14); }
 #dash .hs .d-events .w { color: var(--dim2); }
 #dash .hs .d-events .rec .t { color: var(--ink); } #dash .hs .d-events .rec .a { color: var(--violet); }
 #dash .hs .d-events .ph .t { color: var(--amber); }

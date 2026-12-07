@@ -6,20 +6,26 @@
    unreadable; the help panel or the command box is in use; the user pauses, resumes or steps with
    the keys, the voice or a gesture. The cells are marked only once the trace is on the page, so
    no page opens while the dashboard is still loading or has no WebGL. Hiding the dashboard closes
-   the page without starting the replay, and disposing it stops everything. */
+   the page without starting the replay and gives up the focus, and a hidden dashboard opens
+   nothing and takes no key. Disposing it stops everything.
+
+   Only a click or a key on a cell moves the focus into the page: stepping to a neighbour, which
+   the command box, the voice or a gesture can also ask for, leaves the focus where it is. */
 import {
   CELLS, CLOSED, cellIndex, isCellId, mustPause, mustResume, neighbour, opened, userTookOver,
   type CellId, type DetailState,
 } from "./cells";
 import type { HyperscanData } from "./data";
 import { FIRST_PICKS, renderDetail, titleOf, type Picks } from "./detailViews";
-import { readDetails, type DetailsState } from "./details";
+import { hasDetails, readDetails, type DetailsState } from "./details";
 
 export const DETAILS_URL = "/data/hyperscan_details.json";
 
 /** What the layer needs from the dashboard. `pause` and `resume` move the replay itself; they are
     not the user's own pause. */
 export type DetailHooks = {
+  /** Whether the dashboard is the one on screen. */
+  active(): boolean;
   trace(): HyperscanData | null;
   window(): number;
   paused(): boolean;
@@ -61,7 +67,7 @@ const SELECTORS: Record<CellId, string> = {
 
 const TEMPLATE = `
 <div class="d-back" data-close></div>
-<section class="d-page" role="dialog" aria-modal="true" aria-labelledby="hs-detail-title" tabindex="-1">
+<section class="d-page" role="dialog" aria-labelledby="hs-detail-title" tabindex="-1">
   <header>
     <span class="d-index" data-el="dIndex"></span>
     <h2 id="hs-detail-title" data-el="dTitle"></h2>
@@ -86,6 +92,8 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
   let results: DetailsState = "idle";
   let picks: Picks = FIRST_PICKS;
   let enabled = false, disposed = false;
+  let closedWhileHeld = false;   // see onHeldKey
+  const view = stage.ownerDocument.defaultView;
 
   const cellOf = (id: CellId) => stage.querySelector<HTMLElement>(`[data-cell="${id}"]`);
 
@@ -96,8 +104,20 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     part("dIndex").textContent = `${String(cellIndex(state.open) + 1).padStart(2, "0")} / ${CELLS.length}`;
     part("dTitle").textContent = titleOf(state.open);
     layer.dataset.page = state.open;
-    body.innerHTML = renderDetail(state.open, { trace, window: hooks.window(), results, picks });
+    body.innerHTML = written(state.open, trace);
     body.scrollTop = keepScroll ? scroll : 0;
+  }
+
+  /* readDetails checks the outside of the file only. Results that a page cannot use after all
+     are unreadable from then on, for every page; nothing a page does may stop the replay. */
+  function written(id: CellId, trace: HyperscanData): string {
+    for (;;) {
+      try { return renderDetail(id, { trace, window: hooks.window(), results, picks }); } catch (error) {
+        console.error("hyperscan detail page failed", error);
+        if (!hasDetails(results)) return "";
+        results = "unreadable";
+      }
+    }
   }
 
   /* Asked for once, the first time any page opens. Whatever goes wrong, the pages that only
@@ -106,7 +126,8 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     if (results !== "idle") return;
     results = "loading";
     fetch(DETAILS_URL, { cache: "no-store" })
-      .then((response) => (response.ok ? response.text().then(readDetails) : "missing"), () => "missing" as const)
+      .then((response) => (response.ok ? response.text() : null))
+      .then((text) => (text === null ? "missing" : readDetails(text)), () => "missing" as const)
       .then((read) => { if (disposed) return; results = read; render(true); });
   }
 
@@ -114,12 +135,11 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     for (const cell of stage.querySelectorAll("[data-cell]")) {
       const on = (cell as HTMLElement).dataset.cell === open;
       cell.classList.toggle("d-open", on);
-      cell.setAttribute("aria-expanded", String(on));
     }
   }
 
-  function show(id: CellId) {
-    if (!enabled || disposed || !hooks.trace()) return;
+  function show(id: CellId, takeFocus = false) {
+    if (!enabled || disposed || !hooks.active() || !hooks.trace()) return;
     const paused = hooks.paused();
     if (mustPause(state, paused)) hooks.pause();
     state = opened(state, id, paused);
@@ -128,7 +148,7 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     mark(id);
     load();
     render();
-    page.focus({ preventScroll: true });
+    if (takeFocus) page.focus({ preventScroll: true });
   }
 
   function close(restart = true): boolean {
@@ -141,6 +161,7 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     stage.classList.remove("has-detail");
     body.innerHTML = "";
     mark(null);
+    closedWhileHeld = restart;
     if (restart && focused) cellOf(was)?.focus({ preventScroll: true });
     return true;
   }
@@ -149,7 +170,12 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     const target = event.target as Element;
     if (target.closest("[data-close]")) { close(); return; }
     const jump = target.closest<HTMLElement | SVGElement>("[data-jump]");
-    if (jump) { close(); hooks.jumpTo(Number(jump.dataset.jump)); return; }
+    if (jump) {
+      const to = Number(jump.dataset.jump), trace = hooks.trace();
+      close();
+      if (trace && Number.isInteger(to) && to >= 0 && to < trace.n) hooks.jumpTo(to);
+      return;
+    }
     const pick = target.closest<HTMLElement>("[data-pick]");
     if (pick) {
       const [key, value] = (pick.dataset.pick ?? "").split(":");
@@ -160,24 +186,37 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     }
     if (target.closest(".detail")) return;
     const cell = target.closest<HTMLElement>("[data-cell]");
-    if (cell && isCellId(cell.dataset.cell)) show(cell.dataset.cell);
+    if (cell && isCellId(cell.dataset.cell)) show(cell.dataset.cell, true);
   }
 
   /* The shell takes Enter for itself and cancels what the key would do, so a cell or a button
-     that has the focus is pressed here, and the shell never sees that key. */
+     that has the focus is pressed here, and the shell never sees that key. A key that is held
+     down presses once: otherwise ✕ would close the page and the next repeat open it again. */
   function onKey(event: KeyboardEvent) {
     if (event.key !== "Enter" && event.key !== " ") return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || !hooks.active()) return;
     const target = event.target as HTMLElement;
     const pressed = target.matches("[data-cell]") || (target.matches("button") && target.closest(".detail") !== null);
     if (!pressed) return;
     event.preventDefault();
     event.stopPropagation();
-    target.click();
+    if (!event.repeat) target.click();
+  }
+
+  /* The shell acts again each time a held key repeats. Escape or Backspace that has just closed a
+     page would then go on to leave Assistant, and then World. So after a page closes, the repeats
+     of those two keys are kept from the shell until any key is pressed or released anew. */
+  function onHeldKey(event: KeyboardEvent) {
+    if (event.type === "keyup" || !event.repeat) { closedWhileHeld = false; return; }
+    if (!closedWhileHeld || (event.key !== "Escape" && event.key !== "Backspace")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
   }
 
   stage.addEventListener("click", onClick);
   stage.addEventListener("keydown", onKey);
+  view?.addEventListener("keydown", onHeldKey, true);
+  view?.addEventListener("keyup", onHeldKey, true);
 
   return {
     get open() { return state.open; },
@@ -188,14 +227,13 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
         if (!cell) continue;
         cell.dataset.cell = id;
         cell.tabIndex = 0;
-        cell.setAttribute("role", "button");
-        cell.setAttribute("aria-haspopup", "dialog");
-        cell.setAttribute("aria-expanded", "false");
-        cell.setAttribute("aria-label", `${title} · details`);
+        // a group, not a button: what the cell shows stays readable, and Enter opens its page
+        cell.setAttribute("role", "group");
+        cell.setAttribute("aria-label", `${title} · press Enter for details`);
       }
       enabled = true;
     },
-    show,
+    show: (id) => show(id, true),
     close: () => close(),
     step(by) {
       const next = neighbour(state, by);
@@ -205,12 +243,19 @@ export function createDetailLayer(stage: HTMLElement, hooks: DetailHooks): Detai
     },
     userPausedOrResumed() { state = userTookOver(state); },
     windowChanged() { if (state.open === "view") render(true); },
-    reset() { close(false); },
+    reset() {
+      close(false);
+      // a cell that kept the focus would still take Enter while the dashboard is hidden
+      const focused = stage.ownerDocument.activeElement;
+      if (focused instanceof HTMLElement && stage.contains(focused)) focused.blur();
+    },
     dispose() {
       disposed = true;
       close(false);
       stage.removeEventListener("click", onClick);
       stage.removeEventListener("keydown", onKey);
+      view?.removeEventListener("keydown", onHeldKey, true);
+      view?.removeEventListener("keyup", onHeldKey, true);
       layer.remove();
     },
   };

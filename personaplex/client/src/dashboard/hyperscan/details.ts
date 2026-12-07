@@ -1,6 +1,8 @@
 /* The packed results behind the detail pages (written by tools/pack_hyperscan_details.mjs). The
-   file is not part of the repository, so it may be missing, old or cut short: nothing here trusts
-   it before readDetails has looked at it. */
+   file is not part of the repository, so it may be missing, old or cut short. readDetails checks
+   its outside: the version, the classes, and that every section the pages use says where it comes
+   from. It does not check what is inside a section; a page that then cannot use the results makes
+   them unreadable (detailLayer.ts). */
 
 /** Where a section's numbers come from. Every detail page shows this. */
 /** `atMost`: the analysis looked at no more than `n` samples, and the files do not say how many. */
@@ -89,7 +91,9 @@ export const hasDetails = (state: DetailsState): state is Details => typeof stat
 const isSource = (s: unknown): boolean => {
   const source = s as Partial<Source> | null;
   return typeof source === "object" && source !== null && source.kind === "real" && typeof source.run === "string"
-    && Number.isInteger(source.n) && Array.isArray(source.files) && source.files.length > 0;
+    && (source.split === null || typeof source.split === "string") && Number.isInteger(source.n)
+    && (source.pairs === undefined || Number.isInteger(source.pairs))
+    && Array.isArray(source.files) && source.files.length > 0 && source.files.every((file) => typeof file === "string");
 };
 
 /** The results in the text of the file, "missing" for a page that is not the file (a server that
@@ -100,7 +104,7 @@ export function readDetails(text: string): Details | "missing" | "unreadable" {
   try { parsed = JSON.parse(text); } catch { return "unreadable"; }
   const details = parsed as Partial<Details> | null;
   if (typeof details !== "object" || details === null || details.version !== 1) return "unreadable";
-  if (!Array.isArray(details.classes) || details.classes.length !== 3 || typeof details.sections !== "object" || details.sections === null) return "unreadable";
+  if (!Array.isArray(details.classes) || details.classes.length !== 3 || !details.classes.every((name) => typeof name === "string") || typeof details.sections !== "object" || details.sections === null) return "unreadable";
   const sections = details.sections as Record<string, { source?: unknown } | undefined>;
   return SECTIONS.every((name) => isSource(sections[name]?.source)) ? (details as Details) : "unreadable";
 }

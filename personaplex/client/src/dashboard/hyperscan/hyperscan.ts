@@ -440,7 +440,7 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
     t0 = now - target * 1000;
   };
 
-  const detail = createDetailLayer(stage, { trace: () => data, window: currentW, paused: () => paused, pause: stop, resume: go, jumpTo });
+  const detail = createDetailLayer(stage, { active: () => active, trace: () => data, window: currentW, paused: () => paused, pause: stop, resume: go, jumpTo });
 
   /* ---------- load ---------- */
   Promise.all([loadHyperscan(), fetch("/data/bust.bin").then((r) => { if (!r.ok) throw new Error(`bust.bin: HTTP ${r.status}`); return r.arrayBuffer(); })])

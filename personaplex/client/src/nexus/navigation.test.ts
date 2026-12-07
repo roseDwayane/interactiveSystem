@@ -310,11 +310,20 @@ describe("back while the dashboard has a detail page open", () => {
       nav.handle({ kind: "back" }, "key");
       expect(asked, mode).toEqual([]);
     }
-    const { nav, asked, savedState } = opened(true);
-    for (const kind of ["home", "enter_world", "show_help"] as const) nav.handle({ kind }, "key");
-    nav.handle({ kind: "open_card", card: "projects" }, "speech");
-    expect(asked.filter((method) => method === "closeDetail")).toEqual([]);
-    expect(savedState().mode).not.toBe("assistant");
+    // each of these starts in Assistant, with the page open
+    const others: Intent[] = [
+      { kind: "home" }, { kind: "enter_world" }, { kind: "show_help" }, { kind: "open" }, { kind: "guest" },
+      { kind: "open_card", card: "projects" }, { kind: "focus_card", card: "weather" },
+    ];
+    for (const intent of others) {
+      const { nav, asked } = opened(true);
+      nav.handle(intent, "speech");
+      expect(asked, intent.kind).not.toContain("closeDetail");
+    }
+    // these four reach the dashboard, which decides for itself what they mean while a page is open
+    const { nav, asked } = opened(true);
+    for (const kind of ["next", "prev", "pause", "resume"] as const) nav.handle({ kind }, "key");
+    expect(asked).toEqual(["next", "prev", "pause", "resume"]);
   });
 });
 

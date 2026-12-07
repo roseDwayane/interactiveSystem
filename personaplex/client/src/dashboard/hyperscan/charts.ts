@@ -1,5 +1,6 @@
 /* Small charts and tables for the detail pages, as text: the same input always gives the same
-   markup, and nothing here touches the page. Every label is escaped. */
+   markup, and nothing here touches the page. Every label and value is escaped. Colours and class
+   names are not: they must come from the code, never from a file. */
 
 export const esc = (text: unknown) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const pct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)} %`;

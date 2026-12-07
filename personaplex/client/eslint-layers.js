@@ -58,7 +58,7 @@ export const MODULES = {
   "dashboard/registry": { only: ["dashboard/types", "world/cardCatalog"] },
   // reads its state through an interface
   "dashboard/system/": { local: ["dashboard/types", "nexus/ports"] },
-  // knows nothing of the shell: only the head pose, which the 3D stage follows
+  // takes nothing from the shell but its rules and the head pose, which the 3D stage follows
   "dashboard/hyperscan/": { local: ["dashboard/types", "nexus/pose"] },
 };
 
