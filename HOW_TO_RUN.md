@@ -6,7 +6,7 @@
 |---|---|---|---|
 | **Embodied** | 粒子人形 | 身份確認（聲紋）、快速問答 | `Humanoid_Particle_Shader` |
 | **World** | 全像卡片輪播 | 選擇要進行的工作（9 張卡） | `World_Cards` |
-| **Assistant** | 平面儀表板 | 該工作的詳細資訊（Closed-Loop Discovery 示範；HYPERSCANNING 卡是 EyeGaze-Multimodal 的融合回放，橫式；SYSTEM 卡是 NEXUS 本機狀態） | `Closed_Loop_Discovery` · `tools/pack_hyperscan.py` |
+| **Assistant** | 平面儀表板 | 該工作的詳細資訊（Closed-Loop Discovery 示範；HYPERSCANNING 卡是 EyeGaze-Multimodal 的融合回放，橫式，每一格都能點開詳細頁；SYSTEM 卡是 NEXUS 本機狀態） | `Closed_Loop_Discovery` · `tools/pack_hyperscan.py` · `tools/pack_hyperscan_details.mjs` |
 
 輸入來源四條，都匯進同一個「意圖」通道，由外殼依目前模式決定意義：
 
@@ -48,6 +48,15 @@
 4. **選卡**：揮手或 `← →` 或捏合拖曳切換；說「打開專案」“open markets” 直接跳到那張並打開；捏一下 / `Enter` 打開聚焦的卡。
    打開時卡片朝相機放大，接著切到 Assistant。
 5. **Assistant**：儀表板標題換成該卡（PLATE · PROJECTS 等）。打開 **SYSTEM** 會顯示 NEXUS 本機狀態：模式、鏡頭、語音辨識和語音連線，每秒更新；「暫停」停止更新，「繼續」立即重新讀取，「下一步／上一步」切換選取的項目；讀不到狀態時會顯示「資料無法使用」，仍可按 Esc 返回。其他 7 張卡使用同一個 Closed-Loop Discovery 示範畫面（內容是示範資料，不是該卡的真實資料）。打開 **HYPERSCANNING** 則是橫式的 EyeGaze-Multimodal 融合回放（240 個時間窗、30 秒一圈），「下一步／上一步」跳到下一個事件（融合救回單一模態的錯誤，或互動階段切換）。說「暫停／繼續／下一步／上一步」、捏一下暫停、揮手切換階段、雙手靠近或說「返回」回 World。
+
+   **HYPERSCANNING 的詳細頁**：畫面上的 14 格（頂列的階段色帶和準確率、六個步驟、四個面板、中央的 3D 視圖、α 時間軸）都可以用滑鼠點開，或用 Tab 選取後按 Enter。
+   - 打開時重播會暫停，關閉後回到原本的狀態（原本在播放就繼續，原本暫停就維持暫停；開著時自己按過 P，就維持你按的狀態）。
+   - 關閉：點 ✕、點頁面外，或按 Esc。**有詳細頁開著時，Esc（和「返回」）只關閉詳細頁，再按一次才回 World。**
+   - 有詳細頁開著時，← →（和「下一步／上一步」）換到相鄰那一格的詳細頁。
+   - 「事件清單」和「α 時間軸」的詳細頁裡，點一個事件或曲線上的一點，會關閉頁面並跳到那個時間窗。
+   - 每個區塊下方都標明資料來源：`SYNTH` 是重播用的合成軌跡，`REAL` 是真實實驗結果，並寫出是哪一次執行、幾筆樣本、如何切分。**重播本身仍是合成資料。**
+   - 真實結果來自另一個檔案（見「調整」的說明）。沒有那個檔案時，詳細頁仍可打開，需要它的區塊會顯示 `DETAIL DATA MISSING`。
+   - 語音和手勢目前不能「打開」詳細頁；要先按 START，否則首頁的設定卡片會蓋住儀表板中央。
 6. **回到待機**：說「回到待機」“home” 或 `1`。對話全程沒有中斷，你隨時可以問它問題。
 
 右上角 `/` 輸入框可以直接打指令（沒有麥克風時測試用），`H` 顯示完整操作說明。
@@ -101,6 +110,11 @@
   - pytest 顯示為 `x` 和 `xfailed`。
   - 修好後要移除標記，並從清單刪除編號；只要標記還在，檢查就會失敗。清單在 `e2e/support/strictReporter.ts` 和 `personaplex_mlx/tests/conftest.py`。不在清單中的測試不能標成預期失敗；所有測試都不能跳過或重試。
 - 在六個 NEXUS 目錄新增檔案時，也要在 `client/eslint-layers.js` 登記它屬於哪一層，否則 `check` 會失敗。
+- HYPERSCANNING 詳細頁的測試**從不使用真實結果**：瀏覽器測試會自己回答 `/data/hyperscan_details.json` 的請求，內容是自製的假資料 `e2e/fixtures/hyperscan_details.json`（30 筆樣本、3 個頻道）。這個檔案由 `tools/fake_hyperscan_analysis.mjs` 產生的假資料夾打包而成；改了打包程式或假資料後要重新產生，否則 `check` 會指出兩者不一致：
+  ```bash
+  node tools/fake_hyperscan_analysis.mjs /tmp/fake-analysis
+  node tools/pack_hyperscan_details.mjs --analysis /tmp/fake-analysis --quoted /tmp/fake-analysis/quoted.json --out personaplex/client/e2e/fixtures
+  ```
 - 自動測試不能代替真人語音、鏡頭和真實模型的測試。
 
 第一次使用時，先安裝測試工具。這些檢查只在 Node 24.13.0 測試過；`client/.nvmrc` 指定的 20.12.2 **太舊，不符合 lint 工具的版本要求**：
@@ -119,6 +133,16 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 - 語音指令語言：頂欄下拉（zh-TW / en-US / ja-JP）。
 - 卡片對應的儀表板標題：`world/cardCatalog.ts` 每張卡的 `dash`。
 - **新增一張卡**：卡片只在 `world/cardCatalog.ts` 定義一次，World、語音指令和模型提示詞的卡片名稱與數量都會跟著改變。規則：`title` 是一個全大寫英文字；`aliases` 是使用者可以說的名稱，必須包含 `title` 的小寫（模型說 “Opening <卡名>.” 時才找得到），只能用小寫英文、數字、中文和單一空白，也不能和其他卡重複（只差空白也算重複）；`dash.kind` 必須是已登錄的儀表板（`loop`、`hyperscan` 或 `system`，沒寫就是 `loop`）；`icon` 要在 `world/cards.ts` 的 `ICONS` 中；別名不能和指令相同（例如 `home`、`next`、`工作`），否則卡片會先比對，指令就會失效。違反這些規則時，`./nexus.sh check` 會失敗並列出卡片與欄位或別名。**另外，有些測試刻意固定目前的 9 張卡、66 個別名、三種提示詞和卡片記錄，新增卡片時要一起更新它們**（`check` 會列出是哪些測試）。新的儀表板種類要在 `dashboard/DashboardView.tsx` 登錄。
+- **更新 HYPERSCANNING 詳細頁的真實結果**：
+  ```bash
+  node tools/pack_hyperscan_details.mjs          # 預設讀取這個 repo 旁邊的 ../EyeGaze-Multimodal/7_Analysis
+  node tools/pack_hyperscan_details.mjs --analysis <7_Analysis 資料夾>
+  ./nexus.sh build                                # 重新建置後才會出現在 http://localhost:8998
+  ```
+  - 輸出是 `personaplex/client/public/data/hyperscan_details.json`。**這個檔案是真實實驗結果，git 會忽略它，請不要提交，也不要發佈在這台機器上建置的 `client/dist`**（建置時會把它複製進去）。
+  - 任何來源檔案、欄位或核對不符時，打包程式不會寫出任何東西，並指出是哪個檔案的哪個欄位。它也會核對畫面上引用的數字（`src/dashboard/hyperscan/quoted.json`）。
+  - 它從不讀取 `7_Analysis/outputs/`。
+  - 新增一格的詳細頁內容：在 `dashboard/hyperscan/` 寫一個 view（參考 `fusionViews.ts`），登記在 `pages.ts`；需要新的結果時，在打包程式加一節，並在 `details.ts` 加上型別。每個區塊都要用 `realSource` 或 `synthSource` 標明來源。
 - **TESTCARD 演練**：`e2e/drills/testcard.drill.ts` 只能在暫存副本中執行，用法寫在檔案開頭；`check` 和 `e2e` 不會執行它。
 
 ## 已知限制
@@ -126,7 +150,10 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 - **同時只能有一個對話。** 聲紋服務會把所有對話的聲音放在一起辨識，也無法分辨結果屬於哪個瀏覽器。**多人同時使用，或同時開啟多個分頁進行對話時，可能混淆身份**。`conversationId` 和 `seq` 只能防止在同一個對話中重複計算，不能解決這個問題。這項風險尚未用真實語音重現。
 - 語音指令用的是瀏覽器內建辨識（Chrome 會送到 Google），離線時會自動關閉並在 HUD 顯示 `ASR ERROR`；此時仍可靠模型確認句、手勢與鍵盤操作。
 - PersonaPlex 的人設在連線時固定，所以身份確認後是「重新連線」換人設，約 5 秒的散開／重組動畫，對話脈絡會重置。
-- Assistant 的儀表板：SYSTEM 和 HYPERSCANNING 有自己的儀表板，其他 7 張卡共用 Closed-Loop Discovery 示範，只有標題換。要讓一張卡有自己的儀表板：在 `dashboard/` 寫一個建立函式，在 `DashboardView.tsx` 登錄一個新的種類，再把該卡的 `dash.kind` 改成它。儀表板需要讀取 NEXUS 狀態時，請透過建立時傳入的介面（見 `dashboard/types.ts` 的 `DashboardDeps`），不要直接讀取 `nexusBus` 或 `visualBus`；目前 lint 只對 `dashboard/system/` 強制這條規則，新的儀表板資料夾要在 `client/eslint-layers.js` 的 `MODULES` 加上同樣的規則。
+- Assistant 的儀表板：SYSTEM 和 HYPERSCANNING 有自己的儀表板，其他 7 張卡共用 Closed-Loop Discovery 示範，只有標題換。要讓一張卡有自己的儀表板：在 `dashboard/` 寫一個建立函式，在 `DashboardView.tsx` 登錄一個新的種類，再把該卡的 `dash.kind` 改成它。儀表板需要讀取 NEXUS 狀態時，請透過建立時傳入的介面（見 `dashboard/types.ts` 的 `DashboardDeps`），不要直接讀取 `nexusBus` 或 `visualBus`；lint 對 `dashboard/system/` 和 `dashboard/hyperscan/` 強制這條規則（後者只多允許讀取頭部姿態 `nexus/pose`），新的儀表板資料夾要在 `client/eslint-layers.js` 的 `MODULES` 加上同樣的規則。
+- HYPERSCANNING 的重播是合成軌跡（240 個時間窗、8 個頻道）；詳細頁的真實結果是 32 個頻道、另一批樣本的彙總，兩者不是同一批資料，頁面上分開標示；每個真實結果的區塊都寫明它來自哪一次執行、幾筆樣本、如何切分。
+- 沒按 START 時，首頁的設定卡片會蓋住所有儀表板的中央並擋住滑鼠。
+- 儀表板可以在自己上面開一個頁面（目前只有 HYPERSCANNING）：實作 `Dashboard` 的 `closeDetail()`，`back` 就會先關閉它。因為語音、手勢和模型說的「返回／下一步／上一步」和按鍵是同一個指令，它們在詳細頁開著時也有同樣的效果。
 
 ---
 
@@ -232,7 +259,8 @@ python remote_proxy.py --remote https://personaplex.fixcollege.xyz --api-key 你
 | `personaplex/personaplex_mlx/remote_proxy.py` | 本機 relay：服務 UI、把 /api/chat 轉去遠端、攔麥克風做聲紋辨識 |
 | `personaplex/personaplex_mlx/speaker_id.py` | ECAPA-TDNN 聲紋：登錄、滑動視窗辨識、簡單能量 VAD |
 | `personaplex/client/src/speaker/` | 瀏覽器端：/api/speaker 訂閱、登錄面板 |
-| `personaplex/client/src/dashboard/hyperscan/` | HYPERSCANNING 卡的橫式儀表板：`data.ts` 載入 trace、`stage.ts` 兩顆粒子頭 + 共享螢幕 + 腦間弧線、`hyperscan.ts` 版面與回放 |
+| `personaplex/client/src/dashboard/hyperscan/` | HYPERSCANNING 卡的橫式儀表板：`data.ts` 載入 trace、`stage.ts` 兩顆粒子頭 + 共享螢幕 + 腦間弧線、`hyperscan.ts` 版面與回放。詳細頁：`cells.ts` 14 格與開關規則、`detailLayer.ts` 滑鼠與按鍵、`details.ts` 檢查真實結果檔、`pages.ts` 每一格對應的內容（`detailViews.ts`、`fusionViews.ts`、`encoderViews.ts`）、`charts.ts` 圖表、`quoted.json` 畫面引用的數字與出處 |
+| `tools/pack_hyperscan_details.mjs` | 把 EyeGaze-Multimodal 的 `7_Analysis` 結果表打包成 `public/data/hyperscan_details.json`（真實結果，git 忽略）。`tools/fake_hyperscan_analysis.mjs` 產生測試用的假資料夾 |
 | `tools/pack_hyperscan.py` | 把 EyeGaze-Multimodal 的 `7_Analysis/video/trace.npz` 打包成 `public/data/hyperscan.{json,bin}`（目前是 synth trace：融合數學真、編碼器輸出模擬） |
 
 原本的單檔版本仍在 `Humanoid_Particle_Shader/index.html`（`python3 -m http.server 8080` 即可看）。
