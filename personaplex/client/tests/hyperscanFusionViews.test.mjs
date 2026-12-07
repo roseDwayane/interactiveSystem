@@ -30,6 +30,9 @@ describe("ACCURACY · GAZE, EEG AND FUSED", () => {
     expect(accuracy).toContain("FUSED · ADAPTIVE α 86.7 % GAZE ONLY 76.7 % EEG ONLY 66.7 % FIXED α 0.5 83.3 %");
     expect(accuracy).toContain("ACCURACY PRECISION RECALL F1 FUSED · ADAPTIVE α 86.7 % 81.0 % 82.0 % 83.0 % GAZE ONLY 76.7 % 71.0 % 72.0 % 73.0 % EEG ONLY 66.7 % 61.0 % 62.0 % 63.0 % FIXED α 0.5 83.3 % 76.0 % 77.0 % 78.0 %");
     expect(html).toContain('style="--p:76.7%;--c:var(--pink)"');     // the bar of GAZE ONLY is as long as its accuracy
+    // phase C: the split is said, and where the pseudo-dyad checks are; no number of another run is set beside these
+    expect(accuracy).toContain("These come from a sample-level split: other windows of the same pairs are in training. "
+      + "II · EEG ENCODER shows the pseudo-dyad checks, and what an EEG model does with whole pairs held out.");
   });
 
   test("the confusion matrix of the fused prediction", () => {

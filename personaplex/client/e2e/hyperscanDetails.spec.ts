@@ -662,7 +662,36 @@ test("EEG ENCODER draws the synchrony matrix that is picked, with the mouse or t
   await expect(page.locator("#dash .d-src b")).toHaveText([
     "REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT",
     "REAL · DUALEEG/OLD_EEG · N ≤ 5 · SAMPLE-LEVEL SPLIT", "REAL · ENTROPY_ANALYSIS · N 6",
+    // phase C: the pseudo-dyad checks
+    "REAL · DUALEEG/OLD_EEG · N 31 · SAMPLE-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 31 · 2 PAIRS · SAMPLE-LEVEL SPLIT",
+    "REAL · DUALEEG/SPLIT_PAIR · N 40 FROM THE ACCURACIES · PAIR-LEVEL SPLIT", "REAL · DUALEEG/OLD_EEG · N 31 · 2 PAIRS · SAMPLE-LEVEL SPLIT",
+    "REAL · PSEUDO_DYAD_BOOTSTRAP · N 12 · SAMPLE-LEVEL SPLIT",
   ]);
+  expect(errors).toEqual([]);
+});
+
+test("EEG ENCODER ends with the pseudo-dyad checks, under a heading across the page, and each block can be read", async ({ page, context }) => {
+  const { errors } = await openHyperscan(page, context);
+  await cell(page, "eeg").click();
+  await expectOpen(page, "eeg", "II · EEG ENCODER");
+  const part = page.locator("#dash .d-part");
+  await expect(part).toHaveText("IS IT THE INTERACTION, OR WHO THE PLAYERS ARE? · PSEUDO-DYAD CHECKS");
+  await part.scrollIntoViewIfNeeded();
+  await expect(part).toBeInViewport();
+  // the heading spans the page, as wide as the grid of blocks
+  const [heading, grid] = await Promise.all([part.boundingBox(), page.locator("#dash .d-grid").boundingBox()]);
+  expect(Math.abs(heading!.width - grid!.width)).toBeLessThan(2);
+  await expect(page.locator("#dash .d-block")).toHaveCount(10);
+  for (const title of ["REAL PARTNER AGAINST A PSEUDO PARTNER · THE MODEL OF THIS PAGE", "WHICH PAIR IS IT? · WHAT THE MODEL'S FEATURES HOLD",
+    "THE SAME CHECK WITH WHOLE PAIRS HELD OUT · ANOTHER MODEL", "EACH SYNCHRONY MEASURE LEFT OUT · IBS HEAD AND PAIR IDENTITY",
+    "RAW SYNCHRONY · REAL PAIRS AGAINST PSEUDO PAIRS · BEFORE ANY MODEL"]) {
+    const block = page.locator("#dash .d-block", { has: page.locator("h3", { hasText: title }) });
+    await block.scrollIntoViewIfNeeded();
+    await expect(block, title).toBeInViewport();
+    // nothing is cut off at the side: a table may scroll, the block may not
+    expect(await block.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), title).toBe(true);
+  }
+  await expect(page.locator("#dash .d-block", { hasText: "RAW SYNCHRONY" }).locator("tbody").first().locator("tr")).toHaveCount(42);
   expect(errors).toEqual([]);
 });
 

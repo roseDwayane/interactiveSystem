@@ -86,7 +86,7 @@ describe("what is packed", () => {
     expect(sample.seeds[0].ci[1]).toBeCloseTo(3 / 31 + 0.06, 12);
 
     const pair = details.sections.pseudoPair;
-    expect([pair.real.accuracy, pair.real.ibsAccuracy, pair.seeds.map((s) => s.accuracy * 40)]).toEqual([13 / 40, 14 / 40, [14, 12, 15, 13, 11]]);
+    expect([pair.real.accuracy, pair.real.ibsAccuracy, pair.seeds.map((s) => s.accuracy * 40)]).toEqual([16 / 40, 18 / 40, [14, 12, 15, 13, 11]]);
     expect(details.sections.identity).toMatchObject({ pairs: 2, state: { decoded: 0.58 }, pair: { decoded: 0.81, chance: 0.5 }, distance: { samePairOtherState: 0.62, sameStateOtherPair: 0.4 } });
 
     const { head, identity } = details.sections.measures;

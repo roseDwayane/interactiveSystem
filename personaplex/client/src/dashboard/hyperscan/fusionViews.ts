@@ -33,7 +33,9 @@ const accuracyPage: View = (ctx) => withResults(ctx, "fusion", (s, all) => {
   const name = (key: string) => MODALITY[key]?.label ?? plain(key);
   return block("ACCURACY ON THE SAME SAMPLES",
       bars(s.modalities.map((m) => ({ label: name(m.name), value: m.accuracy, text: pct(m.accuracy), color: MODALITY[m.name]?.color })), 1)
-      + table(["", "ACCURACY", "PRECISION", "RECALL", "F1"], s.modalities.map((m) => [name(m.name), pct(m.accuracy), pct(m.precision), pct(m.recall), pct(m.f1)])), src, "two")
+      + table(["", "ACCURACY", "PRECISION", "RECALL", "F1"], s.modalities.map((m) => [name(m.name), pct(m.accuracy), pct(m.precision), pct(m.recall), pct(m.f1)]))
+      + "<p>These come from a sample-level split: other windows of the same pairs are in training. "
+      + "II · EEG ENCODER shows the pseudo-dyad checks, and what an EEG model does with whole pairs held out.</p>", src, "two")
     + block("CONFUSION · FUSED", confusion(s.confusion, all.classes), src)
     + block("WHAT FUSION ADDS OVER THE BEST SINGLE MODALITY",
       table(["METRIC", "FUSED", "BEST SINGLE", "GAIN"], s.gain.map((g) => [g.metric.toUpperCase(), pct(g.fused), pct(g.bestSingle), points(g.gain * 100)])), src)

@@ -179,6 +179,7 @@
 #dash .hs .d-block.wide { grid-column: 1 / -1; }
 #dash .hs .d-block.two { grid-column: span 2; }
 #dash .hs .d-block h3 { margin: 0 0 10px; font: 600 12px var(--sans); letter-spacing: .22em; color: var(--pink2); }
+#dash .hs .d-part { grid-column: 1 / -1; margin: 22px 0 0; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .12); font: 600 13px var(--sans); letter-spacing: .24em; color: var(--amber); }
 #dash .hs .d-block p { margin: 0 0 8px; font: 400 12.5px/1.5 var(--sans); color: var(--dim); }
 #dash .hs .d-wait { grid-column: 1 / -1; padding: 26px 18px; text-align: center; }
 #dash .hs .d-wait p { margin: 0; font: 500 13px var(--mono); letter-spacing: .2em; color: var(--amber); }

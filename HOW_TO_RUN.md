@@ -50,6 +50,8 @@
 5. **Assistant**：儀表板標題換成該卡（PLATE · PROJECTS 等）。打開 **SYSTEM** 會顯示 NEXUS 本機狀態：模式、鏡頭、語音辨識和語音連線，每秒更新；「暫停」停止更新，「繼續」立即重新讀取，「下一步／上一步」切換選取的項目；讀不到狀態時會顯示「資料無法使用」，仍可按 Esc 返回。其他 7 張卡使用同一個 Closed-Loop Discovery 示範畫面（內容是示範資料，不是該卡的真實資料）。打開 **HYPERSCANNING** 則是橫式的 EyeGaze-Multimodal 融合回放（240 個時間窗、30 秒一圈），「下一步／上一步」跳到下一個事件（融合救回單一模態的錯誤，或互動階段切換）。說「暫停／繼續／下一步／上一步」、捏一下暫停、揮手切換階段、雙手靠近或說「返回」回 World。
 
    **HYPERSCANNING 的詳細頁**：畫面上的 14 格（頂列的階段色帶和準確率、六個步驟、四個面板、中央的 3D 視圖、α 時間軸）都可以用滑鼠點開，或用 Tab 選取後按 Enter。
+   - 也可以**說出格子的名稱**（整句就是名稱，前面可以加「打開」「顯示」「看一下」或 open、show）：「時間軸」「準確率」「階段」「第三步」「步驟五」「面板二」「腦波編碼器」「事件」「這個視窗」，或 timeline、accuracy、step 3、step three、panel 2、eeg encoder、event log、this window。只說「EEG」「注視」「融合」是打開 HYPERSCANNING 卡，不是打開某一格。名稱只在 Assistant 有用；再說一次開著的那一格，頁面維持開著。用說的或手勢打開時，鍵盤焦點不會移進頁面。
+   - **手勢**：游標在某一格上時捏一下放開，打開那一格；游標不在格子上時，捏一下仍是暫停／繼續。
    - 打開時重播會暫停，關閉後回到原本的狀態（原本在播放就繼續，原本暫停就維持暫停；開著時自己按過 P，就維持你按的狀態）。
    - 關閉：點 ✕、點頁面外，或按 Esc。**有詳細頁開著時，Esc（和「返回」）只關閉詳細頁，再按一次才回 World。**
    - 有詳細頁開著時，← →（和「下一步／上一步」）換到相鄰那一格的詳細頁。
@@ -57,7 +59,8 @@
    - 每個區塊下方都標明資料來源：`SYNTH` 是合成的重播，`REAL` 是真實結果，並寫出是哪一次執行、幾筆樣本、如何切分。
    - **重播**：有真實軌跡（`hyperscan_real.*`，見「調整」）時播放它，否則播放合成軌跡。真實軌跡是訓練好的模型在一對受試者的驗證 trial 上的逐窗結果，32 個頻道；頂列的 SOURCE 會寫 `REAL · PAIR <編號> · N <時間窗數>`，頂列的準確率就是這些時間窗的準確率。面板 I 顯示模型實際的兩張輸入影像（一個 trial 一張，它的時間窗共用）；3D 視圖的電極位置是標準 10-20 位置，左側只列出這個時間窗相關最強的 8 個頻道。
    - 真實結果來自另一個檔案（見「調整」的說明）。沒有那個檔案時，詳細頁仍可打開，需要它的區塊會顯示 `DETAIL DATA MISSING`。
-   - 語音和手勢目前不能「打開」詳細頁；要先按 START，否則首頁的設定卡片會蓋住儀表板中央。
+   - **II · EEG ENCODER 頁的最後是 pseudo-dyad 檢查**：把驗證樣本的 player B 換成另一對、同一狀態的 player B（從沒一起玩過）再給 EEG 模型，看準確率會不會下降；也列出依 pair 切分的另一個模型、從特徵認出是哪一對的探針、每個同步指標拿掉後的變化，以及模型之前的原始同步真假比較。每一塊都寫明是哪個模型、哪種切分、幾筆樣本；5 個 seed 全部列出。依 pair 切分那次的樣本數檔案裡沒有寫，頁面上的數字是由準確率反推的最小樣本數，標成 `FROM THE ACCURACIES`。
+   - 要先按 START，否則首頁的設定卡片會蓋住儀表板中央。
 6. **回到待機**：說「回到待機」“home” 或 `1`。對話全程沒有中斷，你隨時可以問它問題。
 
 右上角 `/` 輸入框可以直接打指令（沒有麥克風時測試用），`H` 顯示完整操作說明。
@@ -154,6 +157,7 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
   - 輸出是 `personaplex/client/public/data/hyperscan_details.json`。**這個檔案是真實實驗結果，git 會忽略它，請不要提交，也不要發佈在這台機器上建置的 `client/dist`**（建置時會把它複製進去）。
   - 任何來源檔案、欄位或核對不符時，打包程式不會寫出任何東西，並指出是哪個檔案的哪個欄位。它也會核對畫面上引用的數字（`src/dashboard/hyperscan/quoted.json`）。
   - 它從不讀取 `7_Analysis/outputs/`。
+  - pseudo-dyad 的結果在 `7_Analysis/results/pseudo_dyad/`（`p2_*`、`identity_probe_summary.json`、`ibs_measure_*.json`、`ibs_real_vs_pseudo.csv`、`diagnostic_reductions.csv`），缺任何一個就不會寫出。在這之前打包的檔案仍可使用，EEG 頁的最後會提示重新打包。
   - 新增一格的詳細頁內容：在 `dashboard/hyperscan/` 寫一個 view（參考 `fusionViews.ts`），登記在 `pages.ts`；需要新的結果時，在打包程式加一節，並在 `details.ts` 加上型別。每個區塊都要用 `realSource` 或 `synthSource` 標明來源。
 - **TESTCARD 演練**：`e2e/drills/testcard.drill.ts` 只能在暫存副本中執行，用法寫在檔案開頭；`check` 和 `e2e` 不會執行它。
 
@@ -167,6 +171,7 @@ cd ../personaplex_mlx && uv pip install --python ../.venv-mlx/bin/python -r requ
 - 測試從不播放真實軌跡：`./nexus.sh e2e` 建置後會刪掉 `hyperscan_real.*` 和 `hyperscan_details.json`，需要真實軌跡的測試會播放自製的假資料 `e2e/fixtures/hyperscan_real.{json,bin}`（由 `tools/fake_hyperscan_trace.py` 產生、`tools/pack_hyperscan.py` 打包）。打包程式的測試需要 `personaplex/.venv-mlx` 的 Python。
 - 沒按 START 時，首頁的設定卡片會蓋住所有儀表板的中央並擋住滑鼠。
 - 儀表板可以在自己上面開一個頁面（目前只有 HYPERSCANNING）：實作 `Dashboard` 的 `closeDetail()`，`back` 就會先關閉它。因為語音、手勢和模型說的「返回／下一步／上一步」和按鍵是同一個指令，它們在詳細頁開著時也有同樣的效果。
+- 用名稱打開頁面：在 `world/cardCatalog.ts` 的卡片加上 `pages`（每頁一個 `id` 和可以說的名稱），並實作 `Dashboard` 的 `openDetail(id)`。名稱的規則和卡片別名一樣，也不能和任何卡片別名或其他頁的名稱相同，`check` 會檢查。說出名稱會產生帶 `page` 的 `open` 指令；它不經過模式規則，只在 Assistant 交給畫面上的儀表板，所以不會在 World 打開聚焦的卡。模型的確認句不會打開頁面。
 
 ---
 
@@ -272,7 +277,7 @@ python remote_proxy.py --remote https://personaplex.fixcollege.xyz --api-key 你
 | `personaplex/personaplex_mlx/remote_proxy.py` | 本機 relay：服務 UI、把 /api/chat 轉去遠端、攔麥克風做聲紋辨識 |
 | `personaplex/personaplex_mlx/speaker_id.py` | ECAPA-TDNN 聲紋：登錄、滑動視窗辨識、簡單能量 VAD |
 | `personaplex/client/src/speaker/` | 瀏覽器端：/api/speaker 訂閱、登錄面板 |
-| `personaplex/client/src/dashboard/hyperscan/` | HYPERSCANNING 卡的橫式儀表板：`data.ts` 載入 trace、`stage.ts` 兩顆粒子頭 + 共享螢幕 + 腦間弧線、`hyperscan.ts` 版面與回放。詳細頁：`cells.ts` 14 格與開關規則、`detailLayer.ts` 滑鼠與按鍵、`details.ts` 檢查真實結果檔、`pages.ts` 每一格對應的內容（`detailViews.ts`、`fusionViews.ts`、`encoderViews.ts`）、`charts.ts` 圖表、`quoted.json` 畫面引用的數字與出處 |
+| `personaplex/client/src/dashboard/hyperscan/` | HYPERSCANNING 卡的橫式儀表板：`data.ts` 載入 trace、`stage.ts` 兩顆粒子頭 + 共享螢幕 + 腦間弧線、`hyperscan.ts` 版面與回放。詳細頁：`cells.ts` 14 格與開關規則、`detailLayer.ts` 滑鼠與按鍵、`details.ts` 檢查真實結果檔、`pages.ts` 每一格對應的內容（`detailViews.ts`、`fusionViews.ts`、`encoderViews.ts`、`pseudoViews.ts`）、`charts.ts` 圖表、`quoted.json` 畫面引用的數字與出處 |
 | `tools/pack_hyperscan_details.mjs` | 把 EyeGaze-Multimodal 的 `7_Analysis` 結果表打包成 `public/data/hyperscan_details.json`（真實結果，git 忽略）。`tools/fake_hyperscan_analysis.mjs` 產生測試用的假資料夾 |
 | `tools/pack_hyperscan.py` | 把 EyeGaze-Multimodal 的軌跡打包給 HYPERSCANNING：合成的 `trace.npz` 變成 `public/data/hyperscan.{json,bin}`（提交）；真實的 `trace_real.npz` 變成 `hyperscan_real.{json,bin}`（git 忽略）。`tools/fake_hyperscan_trace.py` 產生測試用的假真實軌跡；`tools/eeg_positions_32.json` 是 32 個電極的標準位置 |
 

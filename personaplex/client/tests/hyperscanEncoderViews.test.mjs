@@ -144,13 +144,77 @@ describe("II · EEG ENCODER", () => {
       + "CHANNEL SINGLE COMPETITION COOPERATION FP1 5.2500 6.2500 7.2500 PZ 4.2500 5.2500 6.2500 CZ 3.2500 4.2500 5.2500");
   });
 
-  test("three sources: the encoder's run, the limited Grad-CAM and the recordings", () => {
-    expect(sources(html)).toEqual([EEG, EEG, EEG, "real: REAL · DUALEEG/OLD_EEG · N ≤ 5 · SAMPLE-LEVEL SPLIT", "real: REAL · ENTROPY_ANALYSIS · N 6"]);
+  test("its sources: the encoder's run, the limited Grad-CAM, the recordings, then the pseudo-dyad checks", () => {
+    expect(sources(html)).toEqual([EEG, EEG, EEG, "real: REAL · DUALEEG/OLD_EEG · N ≤ 5 · SAMPLE-LEVEL SPLIT", "real: REAL · ENTROPY_ANALYSIS · N 6",
+      EEG, `${EEG.replace("N 31", "N 31 · 2 PAIRS")}`, "real: REAL · DUALEEG/SPLIT_PAIR · N 40 FROM THE ACCURACIES · PAIR-LEVEL SPLIT",
+      `${EEG.replace("N 31", "N 31 · 2 PAIRS")}`, "real: REAL · PSEUDO_DYAD_BOOTSTRAP · N 12 · SAMPLE-LEVEL SPLIT"]);
   });
 
   test("nothing from the failed run is shown", () => {
     expect(html).not.toMatch(/FREQUENCY SENSITIVITY|MASKED/i);
     expect(JSON.stringify(details.sections.eeg.source.files)).not.toMatch(/outputs\/|frequency_sensitivity/);
+  });
+});
+
+/* Phase C: is it the interaction, or who the players are? Every seed is shown, and each block names
+   its run; the pair-level model is another one, and its count comes from its accuracies. */
+describe("II · EEG ENCODER · the pseudo-dyad checks", () => {
+  const html = page("eeg"), [sample, identity, pair, measures, raw] = blocks(html).slice(5);
+
+  test("come after the encoder's own blocks, under a heading of their own", () => {
+    expect(blocks(html)).toHaveLength(10);
+    expect(sample).toMatch(/^IS IT THE INTERACTION, OR WHO THE PLAYERS ARE\? · PSEUDO-DYAD CHECKS REAL PARTNER AGAINST A PSEUDO PARTNER · THE MODEL OF THIS PAGE /);
+  });
+
+  test("the model of this page with a pseudo partner: every seed, its test, and how many are significant alone", () => {
+    expect(sample).toContain("64.5 % REAL PARTNER 58.1 % ± 4.6 PSEUDO PARTNER · MEAN ± STD OF 5 SEEDS +0.0 pp … +12.9 pp DROP · SMALLEST TO LARGEST 33.3 % CHANCE");
+    expect(sample).toContain("SEED PSEUDO PARTNER DROP ONLY REAL RIGHT ONLY PSEUDO RIGHT McNEMAR p 95 % INTERVAL OF THE DROP BOOTSTRAP p "
+      + "42 54.8 % +9.7 pp 5 2 0.030 +4.7 pp … +15.7 pp 0.020 43 61.3 % +3.2 pp 3 2 0.400 −2.8 pp … +10.2 pp 0.300 "
+      + "44 58.1 % +6.5 pp 4 2 0.200 −0.5 pp … +14.5 pp 0.150 45 51.6 % +12.9 pp 6 2 0.010 +4.9 pp … +21.9 pp 0.008 "
+      + "46 64.5 % +0.0 pp 2 2 1.000 −9.0 pp … +10.0 pp 0.600");
+    expect(sample).toContain("2 of 5 seeds are significant on their own (McNEMAR p below 0.05). The IBS head, which sees only the 42 synchrony tokens: "
+      + "67.7 % with the real partner, 54.8 % ± 4.6 with a pseudo partner.");
+    expect([...html.matchAll(/<td class="num best">([^<]*)<\/td>/g)].map(([, p]) => p).slice(0, 2)).toEqual(["0.030", "0.010"]);
+  });
+
+  test("what the features tell: the state and the pair, each against its chance", () => {
+    expect(identity).toBe("WHICH PAIR IS IT? · WHAT THE MODEL'S FEATURES HOLD Linear probes on the frozen features of the model of this page, for every validation sample: "
+      + "one tells the state, one tells which of the 2 pairs it is. 58.0 % STATE TOLD · CHANCE 33.3 % 81.0 % PAIR TOLD · CHANCE 50.0 % "
+      + "MEAN DISTANCE BETWEEN FEATURES DISTANCE SAME PAIR · OTHER STATE 0.620 SAME STATE · OTHER PAIR 0.400 RATIO 1.55");
+  });
+
+  test("the model held out by pair says that it is another model, and where its count comes from", () => {
+    expect(pair).toContain("It is not the model of this page.");
+    expect(pair).toContain("40.0 % REAL PARTNER 32.5 % ± 3.5 PSEUDO PARTNER · MEAN ± STD OF 5 SEEDS +7.5 pp DROP 33.3 % CHANCE "
+      + "SEED PSEUDO PARTNER IBS HEAD · PSEUDO PARTNER 42 35.0 % 32.5 % 43 30.0 % 37.5 % 44 37.5 % 30.0 % 45 32.5 % 35.0 % 46 27.5 % 42.5 %");
+    expect(pair).toContain("The IBS head: 45.0 % with the real partner, 35.5 % ± 4.3 with a pseudo partner.");
+  });
+
+  test("each measure left out changes the IBS head and the pair identity by the file's amounts, with the sign of the change", () => {
+    expect(measures).toContain("67.7 % IBS HEAD · ALL 42 TOKENS 77.0 % PAIR TOLD FROM THE TOKENS · CHANCE 50.0 % "
+      + "MEASURE LEFT OUT IBS HEAD CHANGE PAIR TOLD CHANGE PLV 67.54 % −0.2 pp 76.00 % −1.0 pp PLI 67.84 % +0.1 pp 74.00 % −3.0 pp "
+      + "WPLI 67.34 % −0.4 pp 79.00 % +2.0 pp COHERENCE 67.74 % +0.0 pp 76.50 % −0.5 pp POWER CORR 67.04 % −0.7 pp 75.00 % −2.0 pp "
+      + "PHASE DIFF 67.44 % −0.3 pp 77.00 % +0.0 pp TIME CORR 67.94 % +0.2 pp 75.50 % −1.5 pp");
+  });
+
+  test("raw synchrony: 42 rows band by band, the significant ones marked, and the other reductions", () => {
+    expect(raw).toContain("The first window of each of 12 validation trials");
+    expect(raw).toContain("corrected for the 42 tests (Benjamini–Hochberg). 2 OF 42 SIGNIFICANT AFTER CORRECTION d +0.900 LARGEST EFFECT · DELTA WPLI");
+    expect(raw).toContain("DELTA WPLI 0.1270 ± 0.0200 0.1070 ± 0.0210 +0.900 1.0e-4 0.004 DELTA COHERENCE");
+    const rows = html.slice(html.indexOf("RAW SYNCHRONY")).match(/<tr><td>[A-Z]+<\/td><td class="num">/g);
+    expect(rows).toHaveLength(42);
+    expect(raw).toContain("MATRIX REDUCED TO SIGNIFICANT REAL ABOVE PSEUDO LARGEST COHEN d MEAN OF ALL PAIRS OF CHANNELS 0 OF 42 16 OF 42 +0.900 "
+      + "SAME CHANNEL IN BOTH PLAYERS 2 OF 42 16 OF 42 +0.900 STRONGEST PAIR OF CHANNELS 0 OF 42 18 OF 42 −0.900");
+    expect(raw).toContain("on a subsample whose size the file does not give");
+  });
+
+  test("a file packed before them still shows the encoder, and says that these need packing again", () => {
+    const older = JSON.parse(JSON.stringify(details));
+    for (const name of ["pseudoSample", "pseudoPair", "identity", "measures", "ibsPseudo"]) delete older.sections[name];
+    const shown = page("eeg", older);
+    expect(blocks(shown)).toHaveLength(6);
+    expect(blocks(shown)[5]).toBe("PSEUDO-DYAD CHECKS ARE NOT IN THIS FILE · run node tools/pack_hyperscan_details.mjs again");
+    expect(shown).toContain('data-state="older"');
   });
 });
 

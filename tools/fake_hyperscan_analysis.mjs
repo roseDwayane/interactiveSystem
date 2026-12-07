@@ -211,8 +211,9 @@ export function fakeAnalysis() {
     drop_min: Math.min(...tests.map((t) => t.drop)), drop_max: Math.max(...tests.map((t) => t.drop)),
     primary_seed: 42, per_seed: tests,
   }, null, 2);
-  // held out by pair: 40 windows, 13 right with the real partner, about as many with a stranger
-  pseudoFiles("pair_level", "invented/dualEEG/split_pair/best_model.pt", 40, { acc: 13 / 40, f1: 0.27, ibs: 14 / 40, ibsF1: 0.28 },
+  // held out by pair: 40 windows, 16 right with the real partner and 13 on average with a stranger; no
+  // count is the same as another, so that two of them swapped would show
+  pseudoFiles("pair_level", "invented/dualEEG/split_pair/best_model.pt", 40, { acc: 16 / 40, f1: 0.27, ibs: 18 / 40, ibsF1: 0.28 },
     seedRows(40, [14, 12, 15, 13, 11], [13, 15, 12, 14, 17]));
 
   files[`${PSEUDO}/identity_probe_summary.json`] = JSON.stringify({

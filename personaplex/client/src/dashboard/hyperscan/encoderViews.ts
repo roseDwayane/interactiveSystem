@@ -6,6 +6,7 @@ import { bars, confusion, count, esc, figures, fixed, heat, legend, lines, pct, 
 import { CLASS_COLORS } from "./data";
 import { block, realSource, withResults, type Picks, type View } from "./detailViews";
 import { isUniform, matrixKey, unpackMatrix, type Details } from "./details";
+import { pseudoBlocks } from "./pseudoViews";
 
 const SHOWN_MODEL = "Early (Concat)";
 const spread = (s: { mean: number; std: number }, digits = 3) => `${s.mean.toFixed(digits)} ± ${s.std.toFixed(digits)}`;
@@ -73,7 +74,8 @@ const eegPage: View = (ctx) => withResults(ctx, "eeg", (s, all) => {
       table(["CONDITION", "RECORDINGS", "MEAN ± STD"], entropy.byCondition.map((c) => [c.name.toUpperCase(), count(c.n), spread(c)]))
       + table(["CHANNEL", ...entropy.byCondition.map((c) => c.name.toUpperCase())], entropy.channels.map((channel, i) =>
         [channel.toUpperCase(), ...entropy.byChannel.map((row) => ({ text: fixed(row[i], 4), shade: hi > lo ? (row[i] - lo) / (hi - lo) : 0 }))])),
-      realSource(entropy.source));
+      realSource(entropy.source))
+    + pseudoBlocks(all);
 });
 
 export const ENCODER_VIEWS: Partial<Record<CellId, View>> = { gaze: gazePage, eeg: eegPage };
