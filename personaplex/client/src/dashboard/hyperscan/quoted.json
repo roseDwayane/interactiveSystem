@@ -1,0 +1,21 @@
+{
+  "gazeEarlyConcat": {
+    "value": 0.7782,
+    "n": 1276,
+    "source": "7_Analysis/tables/table_comparison.csv · Early (Concat) · accuracy; n is the number of rows in 7_Analysis/raw_result/early_(concat)/predictions.csv"
+  },
+  "eegNoise": {
+    "level": 0.5,
+    "value": 0.95,
+    "n": 1600,
+    "source": "7_Analysis/raw_result/fuzzy_fusion/05_perturbation/perturbation_summary.csv · eeg_noise_0.5 · Accuracy_Perturbed and N_Samples"
+  },
+  "ibsTokens": {
+    "value": 42,
+    "source": "3_Models/backbones/dual_eeg_transformer.py · RobustIBSTokenizer: num_bands 6 × num_features 7"
+  },
+  "ibsFeatures": {
+    "value": 7,
+    "source": "3_Models/backbones/dual_eeg_transformer.py · RobustIBSTokenizer: num_features"
+  }
+}

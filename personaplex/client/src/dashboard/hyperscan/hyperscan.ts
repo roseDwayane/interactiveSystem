@@ -5,6 +5,7 @@
 import { CLASS_COLORS, CLASS_SHORT, eegFrame, gazeFrame, loadHyperscan, type HyperscanData, type HsEvent } from "./data";
 import { CHANNELS, createHsStage, type HsStage, type Rect } from "./stage";
 import type { Dashboard } from "../types";
+import QUOTED from "./quoted.json";
 
 const LOOP = 30;              // seconds per pass over all windows (240 windows → 8 per second)
 const TOP_INSET = 56;         // px reserved above the stage for the shell's top bar
@@ -15,6 +16,7 @@ const pad3 = (n: number) => String(Math.round(n)).padStart(3, "0");
 const f2 = (x: number) => x.toFixed(2);
 const pct = (x: number) => (x * 100).toFixed(1) + " %";
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const count = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, " ");   // 1276 → 1 276
 
 const STEPS = [
   { name: "CALIBRATE", desc: "temperature τ" }, { name: "ENTROPY", desc: "shannon H" }, { name: "FUZZIFY", desc: "membership μ" },
@@ -61,7 +63,7 @@ export const TEMPLATE = `
         </div>
         <div class="probs" data-el="probsImg"></div>
         <div class="kv2"><span>H<sub>gaze</sub> <b class="g" data-el="hImg">—</b></span><span class="hbar" data-el="hImgBar" style="--c:var(--pink)"></span><span>PRED <b data-el="predImg">—</b></span></div>
-        <div class="p-f"><span class="k">EARLY FUSION · CONCAT</span><b>77.8 %</b><span class="k r">VAL ACC · 3 CLASSES</span></div>
+        <div class="p-f"><span class="k">EARLY FUSION · CONCAT</span><b>${pct(QUOTED.gazeEarlyConcat.value)}</b><span class="k r">VAL ACC · N ${count(QUOTED.gazeEarlyConcat.n)}</span></div>
       </div>
       <div class="panel p">
         <div class="p-h"><span class="n">II</span><span class="t">EEG ENCODER</span></div>
@@ -70,7 +72,7 @@ export const TEMPLATE = `
         <div class="ibs" data-el="ibs"></div>
         <div class="probs" data-el="probsEeg"></div>
         <div class="kv2"><span>H<sub>eeg</sub> <b class="c" data-el="hEeg">—</b></span><span class="hbar" data-el="hEegBar" style="--c:var(--cyan)"></span><span>PRED <b data-el="predEeg">—</b></span></div>
-        <div class="p-f"><span class="k">ROBUST IBS</span><b class="cy">42</b><span class="k">TOKENS · 7 SYNCHRONY FEATURES</span></div>
+        <div class="p-f"><span class="k">ROBUST IBS</span><b class="cy">${QUOTED.ibsTokens.value}</b><span class="k">TOKENS · ${QUOTED.ibsFeatures.value} SYNCHRONY FEATURES</span></div>
       </div>
     </div>
     <section class="panel view">
@@ -127,7 +129,7 @@ export const TEMPLATE = `
   <footer>
     <div class="ticker"><div class="track" data-el="ticker"></div></div>
     <div class="slogan">WHEN ONE MODALITY DOUBTS, THE OTHER DECIDES</div>
-    <div class="credits"><span>CNELAB · EYEGAZE-MULTIMODAL · ADVANCED ENGINEERING INFORMATICS 2026</span><span>TWO BRAINS · TWO GAZES · ONE DECISION</span></div>
+    <div class="credits"><span>CNELAB · EYEGAZE-MULTIMODAL</span><span>TWO BRAINS · TWO GAZES · ONE DECISION</span></div>
   </footer>
 </div>`;
 
@@ -197,9 +199,12 @@ export function createHyperscanDashboard(root: HTMLElement): Dashboard {
     $("tlStats").innerHTML = `std <b>${d.summary.alpha_std.toFixed(3)}</b> · range <b>${f2(d.summary.alpha_min)}–${f2(d.summary.alpha_max)}</b> · r(ΔH, α) <b>${f2(d.summary.corr_dh_alpha)}</b>`;
     const TICK = [
       `FUSED ${pct(d.summary.acc.fused)} · GAZE ${pct(d.summary.acc.img)} · EEG ${pct(d.summary.acc.eeg)}`,
-      `${d.summary.recovered} WINDOWS RECOVERED BY FUSION`, "EARLY FUSION CONCAT · VAL ACC 77.8 %", "ROBUST IBS · 42 TOKENS · 7 SYNCHRONY FEATURES",
-      "EEG NOISE σ 0.5 → ACC 94.8 %", "4 463 SAMPLES · 40 PAIRS · 3 CLASSES", `corr(ΔH, α) ${f2(d.summary.corr_dh_alpha)}`,
-      `SOURCE · ${d.source.toUpperCase()} TRACE · FUSION MATH REAL`, "TARGET · ADVANCED ENGINEERING INFORMATICS",
+      `${d.summary.recovered} WINDOWS RECOVERED BY FUSION`,
+      `EARLY FUSION CONCAT · VAL ACC ${pct(QUOTED.gazeEarlyConcat.value)} · N ${count(QUOTED.gazeEarlyConcat.n)}`,
+      `ROBUST IBS · ${QUOTED.ibsTokens.value} TOKENS · ${QUOTED.ibsFeatures.value} SYNCHRONY FEATURES`,
+      `EEG NOISE σ ${QUOTED.eegNoise.level} → ACC ${pct(QUOTED.eegNoise.value)} · N ${count(QUOTED.eegNoise.n)}`,
+      `${N} WINDOWS · ${d.classes.length} CLASSES`, `corr(ΔH, α) ${f2(d.summary.corr_dh_alpha)}`,
+      `SOURCE · ${d.source.toUpperCase()} TRACE · FUSION MATH REAL`,
     ];
     const tick = TICK.map((s, i) => `<span class="${i % 3 === 1 ? "pk" : ""}">${s}</span>`).join("");
     $("ticker").innerHTML = tick + tick;
